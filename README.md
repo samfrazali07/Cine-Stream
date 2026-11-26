@@ -54,8 +54,8 @@
 ## Environment Variable Configuration
 
 1. Copy `.env.example` to `.env`:
-   ```bash
-   cp .env.example .env
+   ```powershell
+   Copy-Item .env.example .env
    ```
 2. Open `.env` and set your TMDB key:
    ```env
@@ -72,6 +72,8 @@ Start the Vite development server:
 npm run dev
 ```
 Open `http://localhost:5173` in your browser.
+
+Restart the Vite server after changing `.env`. Do not use the VS Code Live Server extension: it serves files statically and does not compile the React app or load Vite environment variables.
 
 To test the `/api/mood-match` serverless function locally alongside the frontend, install the Vercel CLI and run:
 ```bash
@@ -95,6 +97,7 @@ npm run preview
 5. Under **Environment Variables**, add:
    - `VITE_TMDB_KEY` = your TMDB v3 API key
    - `GEMINI_API_KEY` = *(optional)* your Google Gemini API key for the AI Mood Matcher
+   Set these before deploying; Vite embeds `VITE_*` variables during the build, so redeploy after changing them.
 6. Click **Deploy**. `vercel.json` is included to route all SPA paths (`/favorites`, `/movie/:id`) cleanly to `index.html`.
 
 ---

@@ -11,7 +11,7 @@ function getApiKey() {
   const key = import.meta.env.VITE_TMDB_KEY;
   if (!key || typeof key !== 'string' || !key.trim()) {
     throw new Error(
-      'TMDB API key is missing. Please add VITE_TMDB_KEY to your .env file.'
+      'TMDB API key is missing. Set VITE_TMDB_KEY in the project-root .env and restart `npm run dev`. For deployment, set it in your hosting provider and rebuild. VS Code Live Server does not load Vite environment variables.'
     );
   }
   return key.trim();
@@ -26,7 +26,7 @@ function normalizeAxiosError(error, fallbackMessage) {
   const status = error?.response?.status;
   const serverMsg = error?.response?.data?.status_message;
   if (status === 401) {
-    return new Error('Invalid TMDB API key. Please check VITE_TMDB_KEY in your .env file.');
+    return new Error('Invalid TMDB API key. Check VITE_TMDB_KEY in .env or your hosting provider settings.');
   }
   if (status === 404) {
     return new Error('Requested movie could not be found.');
