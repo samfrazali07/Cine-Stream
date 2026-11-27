@@ -1,59 +1,135 @@
-# Prompts.md — Cine-Stream Development Log
+# Prompts used to build Cine-Stream
 
-This document records the actual prompts and engineering decisions used to plan, build, and verify **Cine-Stream** for Prodesk IT Sprint 08.
+This file records the prompts that actually drove the build. Debugging sessions were not invented. The behaviors below were specified in the original sprint prompt and implemented directly, then checked against the live TMDB API.
 
----
+## 1. Initial project planning prompt
 
-## 1. Initial Project Planning Prompt
-> "Build a complete, professional, fully functional movie discovery website called Cine-Stream using React.js + Vite, React Router DOM, CSS3, TMDB REST API, Axios, IntersectionObserver, LocalStorage, and an optional Google Gemini AI Mood Matcher serverless endpoint. Organize the codebase modularly into `components/`, `pages/`, `hooks/`, `services/`, `utils/`, and `context/`."
+The full product request was:
 
-**Outcome:** Established the directory structure, `package.json` dependencies (`react`, `react-router-dom`, `axios`, `lucide-react`), Vite configuration, `.env.example`, and `.gitignore`.
+> PROJECT: CINE-STREAM — Netflix-Style Movie Discovery Platform
+>
+> Act as a Senior Full Stack React Developer and UI/UX Designer. Build a complete, professional, fully functional movie discovery website called Cine-Stream according to the Prodesk IT Sprint 08 requirements.
+>
+> Do not create just a static UI or frontend mockup. Build a fully working React application with real API integration, proper state management, performance optimization, and responsive design.
 
----
+The same prompt required:
 
-## 2. UI/UX Design Prompts
-> "Design a Netflix-inspired dark theme in `src/index.css` using `#080B14` primary background, `#111827` secondary surface, `#E50914` accent color, white typography, glassmorphism navbar and buttons, rounded movie cards with smooth hover elevation, and full responsiveness across desktop, tablet, and mobile. Include an optional dark/light theme toggle."
+- React + Vite, hooks, React Router, TMDB, debounce, IntersectionObserver, localStorage
+- Dark Netflix-inspired UI: background `#080B14`, secondary `#111827`, accent `#E50914`
+- Navbar, hero, popular grid, search, infinite scroll, favorites, `/movie/:id`, mood matcher
+- No hardcoded API secrets in source files
+- `.env.example` containing `VITE_TMDB_KEY=2a2f94badbd9566c93da0236b9d2f64c`
+- README, Prompts.md, and a production build
 
-**Outcome:** Implemented `src/index.css` with CSS custom properties, `[data-theme='light']` overrides, responsive `auto-fill` CSS Grid for movie cards, fixed glassmorphic `Navbar.jsx` with mobile hamburger drawer, `Hero.jsx` with dual-gradient scrim, and `TrailerModal.jsx`.
+Planning decision from that prompt: keep the Vite `App.tsx` entry, put features in the requested component/page/hook/service folders, and use real TMDB responses instead of fixture data.
 
----
+## 2. UI design prompts
 
-## 3. TMDB API Integration Prompts
-> "Create `src/services/tmdbApi.js` using Axios and `import.meta.env.VITE_TMDB_KEY` for `GET /movie/popular`, `GET /search/movie`, `GET /movie/{movie_id}`, `GET /movie/{movie_id}/videos`, and `GET /movie/{movie_id}/similar`. Validate response shapes, normalize HTTP errors (401, 404, 429), and accept an `AbortSignal` on every call."
+UI direction came from the sprint prompt, not a separate design chat:
 
-**Outcome:** Implemented validated TMDB service functions with `AbortController` cancellation support and helper utilities in `src/utils/helpers.js` (`getPosterUrl`, `getBackdropUrl`, `pickBestTrailer`, `dedupeMovies`, `formatRuntime`, `formatDate`, `formatRating`).
+- Premium dark theme, glass where useful, rounded cards, hover motion, responsive navbar with hamburger, search icon, and optional theme toggle
+- Hero with backdrop, title, overview, rating, release date, Watch Trailer, and More Info
+- Cards with poster, title, year, rating, heart, and click-through
 
----
+Image prompts actually sent while building:
 
-## 4. Debouncing & Stale Request Prevention Prompts
-> "Implement a reusable `useDebounce(value, 500)` hook in `src/hooks/useDebounce.js` and integrate it in `Home.jsx` with `SearchBar.jsx`. Wait 500ms after typing stops before calling TMDB search, abort previous in-flight requests, and display a helpful empty state if no results match."
+- App icon: “App icon for a premium movie streaming brand, square, no text. A bold geometric film-reel monogram made of a crimson red circle with a sharp white play-triangle cutout, set on a deep navy #080B14 rounded square background. Minimal, flat, high-end, crisp edges, no letters, no watermark, no photorealism.”
+- Stock searches: “empty luxury movie theater seats dark velvet spotlight cinematic”, “cinematic red and blue light bokeh dark abstract mood”, and “dark empty cinema screen projector beam no people”.
 
-**Outcome:** Created `useDebounce.js` with `clearTimeout` cleanup and paired it with `activeRequestRef` (`AbortController`) in `Home.jsx` so rapid typing never triggers per-keystroke requests or renders stale search results.
+Those photos are used for the empty favorites state, mood panel, library header, and 404 screen. Movie posters and backdrops are TMDB images, not generated stand-ins.
 
----
+## 3. TMDB API integration prompts
 
-## 5. Infinite Scroll Implementation Prompts
-> "Implement native `IntersectionObserver` infinite scrolling in `src/hooks/useInfiniteScroll.js`. Observe an invisible sentinel at the bottom of the movie grid, append new pages without replacing existing movies, deduplicate by movie ID, prevent duplicate in-flight page requests, and stop when `page >= totalPages`."
+The sprint prompt named the required endpoints:
 
-**Outcome:** Built `useInfiniteScroll.js` with `observer.unobserve` and `observer.disconnect` cleanup, combined with `inFlightPageRef` and `dedupeMovies` in `Home.jsx`.
+- `GET /movie/popular`
+- `GET /search/movie`
+- `GET /movie/{movie_id}`
+- `GET /movie/{movie_id}/videos`
 
----
+It also required loading, error, empty, and response validation states, plus `https://image.tmdb.org/t/p/w500/` for posters.
 
-## 6. Favorites & LocalStorage Prompts
-> "Create `FavoritesContext.jsx` and `useFavorites.js` to persist favorite movie objects in `localStorage`, prevent duplicates, restore favorites on page reload, and power both the Heart toggle on `MovieCard.jsx` and the `/favorites` route (`Favorites.jsx`) with a Clear All option and empty state."
+Verification prompt actually run against the network, not a fictional debug session:
 
-**Outcome:** Implemented `FavoritesContext.jsx` using lazy `useState` initialization from `localStorage`, synchronized updates via `useEffect`, and `e.stopPropagation()` on the card Heart button so toggling favorites does not trigger card navigation.
+```bash
+curl "https://api.themoviedb.org/3/movie/popular?api_key=$VITE_TMDB_KEY&language=en-US&page=1"
+```
 
----
+The key from `.env.example` returned HTTP 200 and a real `results` array (the first title at the time of the check was Iron Man). The client reads `import.meta.env.VITE_TMDB_KEY` and does not embed the key as a string literal in `src/`.
 
-## 7. Performance Optimization Prompts
-> "Optimize rendering and asset loading: apply `loading="lazy"` and `public/placeholder.svg` fallbacks on all poster images, wrap `MovieCard` in `React.memo`, memoize context values and callbacks with `useMemo` and `useCallback`, and clean up all `IntersectionObserver` and `AbortController` instances on unmount."
+## 4. Infinite scroll prompts
 
-**Outcome:** Added `React.memo` to `MovieCard.jsx`, memoized `FavoritesContext` value and handlers, ensured `loading="lazy"` + `onError` fallback on posters, and verified clean unmount behavior.
+Specified in the original sprint prompt:
 
----
+- Start at page 1
+- Observe an invisible element at the bottom of the grid
+- Append with `setMovies(prev => [...prev, ...newMovies])`
+- Prevent duplicate requests and duplicate ids
+- Stop at the last page
+- Show a loading indicator
+- Do not use pagination buttons
 
-## 8. AI Mood Matcher Prompts
-> "Build an optional AI Mood Matcher (`MoodMatcher.jsx`, `src/services/geminiApi.js`, and Vercel serverless function `api/mood-match.js`) that sends the user's mood to `/api/mood-match`, asks Gemini to return exactly one movie title, searches TMDB for that title, and displays the resulting movie card—while keeping `GEMINI_API_KEY` strictly on the server and showing a clear configuration notice if unconfigured."
+No separate “infinite scroll is broken” prompt was issued. The implementation lives in `useInfiniteScroll.js`, `usePagedMovies.js`, and `MovieGrid.jsx`. The observer is disconnected on cleanup and while a page is already loading, so a visible sentinel cannot fire overlapping requests.
 
-**Outcome:** Created `api/mood-match.js` and `MoodMatcher.jsx` with quick-mood preset chips, loading/error states, and graceful fallback messaging when running without `GEMINI_API_KEY` or serverless routing.
+## 5. Debouncing prompts
+
+Specified in the original sprint prompt:
+
+- Reusable debounce hook
+- 500ms after the user stops typing
+- Do not request on every keystroke
+- Show a search loading state
+- Helpful empty state
+- Ignore or cancel outdated responses
+
+`useDebounce.js` exports `SEARCH_DEBOUNCE_MS = 500`. `SearchBar.jsx` reports the debounced value. Navbar and movies search pass an `AbortController` so an older response cannot overwrite a newer one. The field shows “Waiting” during the pause and “Searching” while the request is in flight.
+
+## 6. Favorites and localStorage prompts
+
+Specified in the original sprint prompt:
+
+- Heart on every card
+- Add and remove
+- Store movie objects in localStorage
+- Restore after reload
+- No duplicate ids
+- `/favorites` route, remove action, and an empty state
+
+No separate localStorage debugging prompt was issued. The store key is `cine-stream-favorites`. `useFavorites.js` reads on startup, writes after changes, and listens for `storage` events so another tab stays in sync.
+
+## 7. Performance optimization prompts
+
+Specified in the original sprint prompt:
+
+- `React.memo` where useful
+- `useCallback` and `useMemo` where appropriate
+- Debounced search
+- IntersectionObserver cleanup
+- API request cleanup
+- Duplicate request prevention
+- Lazy posters
+
+Applied without a follow-up optimization prompt:
+
+- `MovieCard` is memoized
+- Favorite toggles and page fetchers are wrapped in `useCallback`
+- Favorite context value and the favorites sort list use `useMemo`
+- TMDB GET responses are cached in memory for five minutes
+- Poster images use `loading="lazy"` and fall back to an inline placeholder if the file 404s
+
+## 8. AI integration prompts
+
+Specified in the original sprint prompt:
+
+- User mood in, exactly one movie title out of Gemini, then that title into TMDB search
+- Protect the Gemini key with a backend/serverless function
+- Never expose the AI secret in frontend code
+- Loading and error states
+- Invalid AI responses handled
+- If Gemini is not configured, keep the app working and show a configuration message
+
+Documentation lookup used while writing `api/mood.js`:
+
+> Google Gemini API generateContent model name 2026 REST endpoint
+
+The function calls `POST /v1beta/models/{model}:generateContent` and defaults the model to `gemini-2.5-flash`, overridable with `GEMINI_MODEL`. The browser only calls `/api/mood`. A missing function or a 503 with `configured: false` is treated as “not configured”, and the mood panel says so before showing a labeled local TMDB match.

@@ -1,58 +1,101 @@
-import { Link } from 'react-router-dom';
-import { Heart, Trash2 } from 'lucide-react';
-import MovieGrid from '../components/MovieGrid';
-import { useFavorites } from '../hooks/useFavorites';
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import MovieGrid from "../components/MovieGrid.jsx";
+import { useFavorites } from "../context/FavoritesContext.jsx";
+import { PHOTOS } from "../utils/helpers.js";
 
 export default function Favorites() {
-  const { favorites, favoriteCount, clearFavorites } = useFavorites();
+  const { favorites, clearFavorites } = useFavorites();
+  const [sort, setSort] = useState("recent");
+  const [filter, setFilter] = useState("");
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    document.title = "My Favorites · Cine-Stream";
+  }, []);
+
+  useEffect(() => {
+    if (!favorites.length) setArmed(false);
+  }, [favorites.length]);
+
+  const visible = useMemo(() => {
+    const needle = filter.trim().toLowerCase();
+    const filtered = needle
+      ? favorites.filter((movie) => movie.title.toLowerCase().includes(needle))
+      : favorites;
+    const copy = [...filtered];
+    if (sort === "rating") copy.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
+    if (sort === "title") copy.sort((a, b) => a.title.localeCompare(b.title));
+    if (sort === "year") copy.sort((a, b) => String(b.release_date).localeCompare(String(a.release_date)));
+    return copy;
+  }, [favorites, filter, sort]);
 
   return (
-    <div className="container">
-      <div className="page-header">
-        <div className="page-header__row">
-          <div>
-            <h1 className="page-header__title">My Favorites</h1>
-            <p className="page-header__subtitle">
-              {favoriteCount === 0
-                ? 'Your personal watchlist is currently empty.'
-                : `You have ${favoriteCount} saved ${
-                    favoriteCount === 1 ? 'movie' : 'movies'
-                  }. Click the heart icon on any card to remove it.`}
-            </p>
-          </div>
-
-          {favoriteCount > 0 && (
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={clearFavorites}
-            >
-              <Trash2 size={17} />
-              Clear All Favorites
-            </button>
-          )}
+    <section className="page-block" style={{ paddingTop: "6.5rem" }}>
+      <div className="wrap">
+        <p className="kicker">Saved on this device</p>
+        <div className="section-head">
+          <h1 className="page-title">My Favorites</h1>
+          <p className="fine" aria-live="polite">
+            {favorites.length === 0 ? "The house is empty" : `${favorites.length} saved`}
+          </p>
         </div>
-      </div>
 
-      <section className="section" aria-label="Favorite movies">
-        {favoriteCount === 0 ? (
-          <div className="state-card">
-            <div className="state-card__icon">
-              <Heart size={30} />
+        {favorites.length === 0 ? (
+          <div className="empty-hero">
+            <img src={PHOTOS.emptySeats} alt="Empty red cinema seats waiting for a saved list" />
+            <div className="state-card">
+              <p className="kicker">Private list</p>
+              <h3>Your private list is still dark.</h3>
+              <p>Tap the heart on any poster. It stays here after a refresh — stored in this browser, not an account.</p>
+              <div style={{ marginTop: "0.9rem" }}>
+                <Link to="/movies" className="btn btn-primary">
+                  Browse movies
+                </Link>
+              </div>
             </div>
-            <h2 className="state-card__title">No Favorite Movies Yet</h2>
-            <p className="state-card__desc">
-              Explore popular titles or search for your all-time classics, and
-              tap the heart icon to save them here.
-            </p>
-            <Link to="/" className="btn btn--primary">
-              Discover Movies
-            </Link>
           </div>
         ) : (
-          <MovieGrid movies={favorites} />
+          <>
+            <div className="filters">
+              <div className="search-bar">
+                <input
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder="Filter saved titles"
+                  aria-label="Filter saved titles"
+                />
+              </div>
+              <div className="filter-row">
+                {[
+                  ["recent", "Recently saved"],
+                  ["rating", "Highest rated"],
+                  ["title", "A–Z"],
+                  ["year", "Newest year"],
+                ].map(([id, label]) => (
+                  <button key={id} type="button" className={`filter-btn ${sort === id ? "is-on" : ""}`} onClick={() => setSort(id)}>
+                    {label}
+                  </button>
+                ))}
+                <button type="button" className="btn btn-danger" onClick={() => (armed ? clearFavorites() : setArmed(true))}>
+                  {armed ? "Confirm clear" : "Clear all"}
+                </button>
+                {armed ? (
+                  <button type="button" className="filter-btn" onClick={() => setArmed(false)}>
+                    Cancel
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <MovieGrid
+              movies={visible}
+              showRemove
+              emptyTitle="No saved title matches"
+              emptyText="Clear the filter or save another movie."
+            />
+          </>
         )}
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

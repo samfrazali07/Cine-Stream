@@ -1,260 +1,283 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import Poster from "../components/Poster.jsx";
+import MovieRow from "../components/MovieRow.jsx";
+import TrailerModal from "../components/TrailerModal.jsx";
+import Loading, { ErrorState } from "../components/Loading.jsx";
+import { IconHeart, IconPlay } from "../components/Icons.jsx";
+import { getMovieCredits, getMovieDetails, getMovieVideos, getSimilarMovies } from "../services/tmdbApi.js";
+import { useFavorites } from "../context/FavoritesContext.jsx";
 import {
-  AlertCircle,
-  ArrowLeft,
-  Calendar,
-  Clock,
-  Globe,
-  Heart,
-  Play,
-  Star,
-} from 'lucide-react';
-import Loading from '../components/Loading';
-import MovieGrid from '../components/MovieGrid';
-import TrailerModal from '../components/TrailerModal';
-import { useFavorites } from '../hooks/useFavorites';
-import {
-  fetchMovieDetails,
-  fetchMovieVideos,
-  fetchSimilarMovies,
-} from '../services/tmdbApi';
-import {
+  PHOTOS,
+  backdropUrl,
+  formatCount,
   formatDate,
+  formatMoney,
   formatRating,
   formatRuntime,
-  getBackdropUrl,
-  getPosterUrl,
-  pickBestTrailer,
-} from '../utils/helpers';
+  languageName,
+  movieTitle,
+  pickTrailer,
+  profileUrl,
+  ratingTone,
+  safeHttpUrl,
+  safeYoutubeKey,
+  sanitizeMovies,
+} from "../utils/helpers.js";
 
 export default function MovieDetails() {
   const { id } = useParams();
-  const navigate = useNavigate();
-  const { isFavorite, toggleFavorite } = useFavorites();
-
+  const { isFavorite, toggleFavorite, notify } = useFavorites();
   const [movie, setMovie] = useState(null);
-  const [trailer, setTrailer] = useState(null);
-  const [similarMovies, setSimilarMovies] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [isTrailerOpen, setIsTrailerOpen] = useState(false);
+  const [videos, setVideos] = useState([]);
+  const [similar, setSimilar] = useState([]);
+  const [cast, setCast] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [error, setError] = useState("");
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const [embed, setEmbed] = useState(false);
 
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const load = useCallback(async (signal) => {
+    setStatus("loading");
+    setError("");
+    setMovie(null);
+    try {
+      const details = await getMovieDetails(id, signal);
+      const [videoData, similarData, creditData] = await Promise.all([
+        getMovieVideos(id, signal).catch(() => ({ results: [] })),
+        getSimilarMovies(id, signal).catch(() => ({ results: [] })),
+        getMovieCredits(id, signal).catch(() => ({ cast: [] })),
+      ]);
+      if (signal?.aborted) return;
+      setMovie(details);
+      setVideos(Array.isArray(videoData.results) ? videoData.results : []);
+      setSimilar(sanitizeMovies(similarData.results).slice(0, 14));
+      setCast(Array.isArray(creditData.cast) ? creditData.cast.slice(0, 12) : []);
+      setStatus("ready");
+      document.title = `${details.title} · Cine-Stream`;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      setError(err.message || "This title could not be loaded.");
+      setStatus("error");
+      document.title = "Title unavailable · Cine-Stream";
+    }
   }, [id]);
 
   useEffect(() => {
-    if (!id) return undefined;
-
     const controller = new AbortController();
-    setLoading(true);
-    setError('');
-
-    Promise.all([
-      fetchMovieDetails(id, controller.signal),
-      fetchMovieVideos(id, controller.signal).catch((err) => {
-        if (err?.name === 'AbortError') throw err;
-        return [];
-      }),
-      fetchSimilarMovies(id, controller.signal),
-    ])
-      .then(([detailsData, videosData, similarData]) => {
-        if (controller.signal.aborted) return;
-        setMovie(detailsData);
-        setTrailer(pickBestTrailer(videosData));
-        setSimilarMovies(similarData);
-      })
-      .catch((err) => {
-        if (err?.name === 'AbortError') return;
-        setError(err?.message || 'Failed to load movie details.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
+    setEmbed(false);
+    load(controller.signal);
     return () => controller.abort();
-  }, [id]);
+  }, [load]);
 
-  if (loading) {
+  const trailer = pickTrailer(videos);
+  const saved = movie ? isFavorite(movie.id) : false;
+  const homepage = movie ? safeHttpUrl(movie.homepage) : null;
+  const budget = movie ? formatMoney(movie.budget) : null;
+  const revenue = movie ? formatMoney(movie.revenue) : null;
+  const closeTrailer = useCallback(() => setTrailerOpen(false), []);
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      notify("Link copied");
+    } catch {
+      notify("Could not copy the link");
+    }
+  }
+
+  if (status === "loading") {
     return (
-      <div className="container" style={{ paddingTop: '120px' }}>
-        <Loading message="Loading movie details..." />
+      <div className="detail-hero" aria-busy="true">
+        <div className="hero-skeleton" />
+        <div className="wrap" style={{ position: "relative", zIndex: 1, padding: "8rem 0 3rem" }}>
+          <Loading label="Loading title" />
+        </div>
       </div>
     );
   }
 
-  if (error || !movie) {
+  if (status === "error" || !movie) {
     return (
-      <div className="container" style={{ paddingTop: '120px' }}>
-        <div className="state-card" role="alert">
-          <div className="state-card__icon">
-            <AlertCircle size={30} />
-          </div>
-          <h1 className="state-card__title">Could Not Load Movie</h1>
-          <p className="state-card__desc">{error || 'Movie not found.'}</p>
-          <Link to="/" className="btn btn--primary">
-            Back to Home
+      <div className="wrap" style={{ paddingTop: "8rem", paddingBottom: "3rem" }}>
+        <ErrorState title="Title not found" message={error} onRetry={() => load()} />
+        <div style={{ marginTop: "1rem" }}>
+          <Link to="/movies" className="btn btn-line">
+            Back to movies
           </Link>
         </div>
       </div>
     );
   }
 
-  const backdropUrl = getBackdropUrl(movie.backdrop_path);
-  const posterUrl = getPosterUrl(movie.poster_path);
-  const favorite = isFavorite(movie.id);
-  const languageLabel = movie.original_language
-    ? movie.original_language.toUpperCase()
-    : 'N/A';
+  const backdrop = backdropUrl(movie.backdrop_path, "w1280");
 
   return (
     <>
-      <section className="details-hero">
-        {backdropUrl && (
-          <img
-            src={backdropUrl}
-            alt={`${movie.title} backdrop`}
-            className="details-hero__backdrop"
-          />
-        )}
-        <div className="details-hero__scrim" aria-hidden="true" />
-
-        <div className="container details-hero__inner">
-          <button
-            type="button"
-            className="details-back-btn"
-            onClick={() => navigate(-1)}
-          >
-            <ArrowLeft size={16} />
-            Back
-          </button>
-
-          <div className="details-layout">
-            <img
-              src={posterUrl}
-              alt={`${movie.title} poster`}
-              className="details-poster"
-              loading="lazy"
-              onError={(e) => {
-                if (!e.currentTarget.src.endsWith('/placeholder.svg')) {
-                  e.currentTarget.src = '/placeholder.svg';
-                }
-              }}
-            />
-
-            <div>
-              <h1 className="details-info__title">{movie.title}</h1>
-              {movie.tagline && (
-                <p className="details-info__tagline">&ldquo;{movie.tagline}&rdquo;</p>
-              )}
-
-              <div className="details-info__meta">
-                <span className="hero__meta-item hero__rating">
-                  <Star size={16} fill="#F59E0B" color="#F59E0B" />
-                  {formatRating(movie.vote_average)} / 10
-                </span>
-                <span className="hero__meta-item">
-                  <Calendar size={16} />
-                  {formatDate(movie.release_date)}
-                </span>
-                <span className="hero__meta-item">
-                  <Clock size={16} />
-                  {formatRuntime(movie.runtime)}
-                </span>
-                <span className="hero__meta-item">
-                  <Globe size={16} />
-                  {languageLabel}
-                </span>
-              </div>
-
-              {Array.isArray(movie.genres) && movie.genres.length > 0 && (
-                <div className="details-genres">
-                  {movie.genres.map((genre) => (
-                    <span key={genre.id} className="genre-pill">
-                      {genre.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <h2 className="details-overview-title">Overview</h2>
-              <p className="details-overview">
-                {movie.overview || 'No overview available for this movie.'}
-              </p>
-
-              <div className="details-actions">
-                {trailer && (
-                  <button
-                    type="button"
-                    className="btn btn--primary"
-                    onClick={() => setIsTrailerOpen(true)}
-                  >
-                    <Play size={18} fill="currentColor" />
-                    Watch Trailer
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  className="btn btn--glass"
-                  onClick={() => toggleFavorite(movie)}
+      <section className="detail-hero">
+        {backdrop ? <img className="cover" src={backdrop} alt="" /> : <img className="cover" src={PHOTOS.aisle} alt="" />}
+        <div className="hero-scrim" />
+        <div className="hero-fade" />
+        <div className="detail-layout">
+          <div className="detail-poster">
+            <Poster path={movie.poster_path} title={movieTitle(movie)} />
+          </div>
+          <div>
+            <Link to="/movies" className="btn btn-glass">
+              All movies
+            </Link>
+            <h1 className="detail-title">{movie.title}</h1>
+            {movie.tagline ? <p className="tagline">{movie.tagline}</p> : null}
+            <div className="hero-meta">
+              <span className={`score ${ratingTone(movie.vote_average)}`}>★ {formatRating(movie.vote_average)} TMDB</span>
+              <span>{formatCount(movie.vote_count)} votes</span>
+              <span>{formatDate(movie.release_date)}</span>
+              <span>{formatRuntime(movie.runtime)}</span>
+            </div>
+            <p className="hero-overview">{movie.overview || "No overview has been published for this title."}</p>
+            <div className="btn-row" style={{ marginTop: "1rem" }}>
+              <button type="button" className="btn btn-primary" onClick={() => setTrailerOpen(true)}>
+                <IconPlay className="icon" /> Watch Trailer
+              </button>
+              <button type="button" className="btn btn-glass" onClick={() => toggleFavorite(movie)}>
+                <IconHeart className="icon" filled={saved} /> {saved ? "Saved" : "Save"}
+              </button>
+              <button type="button" className="btn btn-glass" onClick={copyLink}>
+                Copy link
+              </button>
+            </div>
+            <div style={{ marginTop: "0.8rem" }}>
+              {(movie.genres || []).map((genre) => (
+                <Link
+                  key={genre.id}
+                  className="genre-link"
+                  to={`/movies?genre=${genre.id}&name=${encodeURIComponent(genre.name)}`}
+                  style={{ color: "white", borderColor: "rgba(255,255,255,0.2)" }}
                 >
-                  <Heart
-                    size={18}
-                    fill={favorite ? '#E50914' : 'none'}
-                    color={favorite ? '#E50914' : 'currentColor'}
-                  />
-                  {favorite ? 'Remove from Favorites' : 'Add to Favorites'}
-                </button>
-              </div>
+                  {genre.name}
+                </Link>
+              ))}
             </div>
           </div>
         </div>
       </section>
 
-      <div className="container">
-        {trailer && (
-          <section className="details-trailer-section" aria-label="Official trailer">
-            <div className="section__header">
-              <h2 className="section__title">
-                <span className="section__title-bar" aria-hidden="true" />
-                Official Trailer
-              </h2>
+      <div className="content-grid">
+        <div className="panel">
+          <h2>Trailer</h2>
+          {trailer && safeYoutubeKey(trailer.key) ? (
+            <div className="trailer-frame">
+              {embed ? (
+                <iframe
+                  src={`https://www.youtube-nocookie.com/embed/${safeYoutubeKey(trailer.key)}?rel=0`}
+                  title={`${movie.title} trailer`}
+                  allow="encrypted-media; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <>
+                  <img src={backdrop || PHOTOS.projector} alt="" />
+                  <button type="button" className="play-fab" onClick={() => setEmbed(true)}>
+                    <span>
+                      <IconPlay className="icon-lg" />
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
-            <div className="details-trailer-frame">
-              <iframe
-                className="modal-box__iframe"
-                src={`https://www.youtube.com/embed/${trailer.key}?rel=0`}
-                title={`${movie.title} trailer`}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
+          ) : (
+            <p className="fine">No YouTube trailer is attached to this title.</p>
+          )}
+          <h2 style={{ marginTop: "1.3rem" }}>Overview</h2>
+          <p className="fine" style={{ maxWidth: "70ch", color: "var(--text)" }}>
+            {movie.overview || "No overview has been published for this title."}
+          </p>
+        </div>
+        <div className="panel">
+          <h2>Details</h2>
+          <div className="facts" style={{ marginTop: 0 }}>
+            <div className="fact">
+              <span>Release date</span>
+              <strong>{formatDate(movie.release_date)}</strong>
             </div>
-          </section>
-        )}
-
-        {similarMovies.length > 0 && (
-          <section className="section" aria-label="Similar movies">
-            <div className="section__header">
-              <h2 className="section__title">
-                <span className="section__title-bar" aria-hidden="true" />
-                Similar Movies
-              </h2>
+            <div className="fact">
+              <span>Runtime</span>
+              <strong>{formatRuntime(movie.runtime)}</strong>
             </div>
-            <MovieGrid movies={similarMovies} />
-          </section>
-        )}
+            <div className="fact">
+              <span>Language</span>
+              <strong>{languageName(movie)}</strong>
+            </div>
+            <div className="fact">
+              <span>Rating</span>
+              <strong>{formatRating(movie.vote_average)} / 10</strong>
+            </div>
+            <div className="fact">
+              <span>Status</span>
+              <strong>{movie.status || "Unknown"}</strong>
+            </div>
+            <div className="fact">
+              <span>Original title</span>
+              <strong>{movie.original_title || movie.title}</strong>
+            </div>
+            {budget ? (
+              <div className="fact">
+                <span>Budget</span>
+                <strong>{budget}</strong>
+              </div>
+            ) : null}
+            {revenue ? (
+              <div className="fact">
+                <span>Revenue</span>
+                <strong>{revenue}</strong>
+              </div>
+            ) : null}
+          </div>
+          {homepage ? (
+            <div style={{ marginTop: "1rem" }}>
+              <a className="btn btn-line" href={homepage} target="_blank" rel="noreferrer">
+                Official site
+              </a>
+            </div>
+          ) : null}
+        </div>
       </div>
 
-      <TrailerModal
-        isOpen={isTrailerOpen}
-        onClose={() => setIsTrailerOpen(false)}
-        videoKey={trailer?.key}
-        title={movie.title}
-      />
+      {cast.length > 0 ? (
+        <section className="section" style={{ paddingTop: 0 }}>
+          <div className="wrap">
+            <div className="cast-head">
+              <h2>Top billed</h2>
+            </div>
+            <div className="cast-row">
+              {cast.map((person) => (
+                <div className="cast-card" key={person.cast_id || person.credit_id || person.id}>
+                  {person.profile_path ? (
+                    <img src={profileUrl(person.profile_path)} alt={`${person.name} portrait`} loading="lazy" />
+                  ) : (
+                    <div className="cast-fallback" aria-hidden="true">
+                      {person.name?.slice(0, 1)}
+                    </div>
+                  )}
+                  <strong>{person.name}</strong>
+                  <span>{person.character}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      <MovieRow kicker="If you stayed for this" title="Similar movies" movies={similar} />
+
+      {trailerOpen ? (
+        <TrailerModal
+          title={movie.title}
+          status={trailer ? "ready" : "missing"}
+          youtubeKey={trailer?.key}
+          onClose={closeTrailer}
+        />
+      ) : null}
     </>
   );
 }

@@ -1,48 +1,58 @@
-import { Search, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from "react";
+import { SEARCH_DEBOUNCE_MS, useDebounce } from "../hooks/useDebounce.js";
+import { IconClose, IconSearch } from "./Icons.jsx";
 
 export default function SearchBar({
-  value,
-  onChange,
-  onClear,
-  inputRef,
-  isSearching,
+  defaultValue = "",
+  onDebouncedChange,
+  placeholder = "Search movies by title",
+  autoFocus = false,
+  isLoading = false,
+  id,
 }) {
+  const generatedId = useId();
+  const inputId = id || generatedId;
+  const [value, setValue] = useState(defaultValue);
+  const debounced = useDebounce(value, SEARCH_DEBOUNCE_MS);
+  const callbackRef = useRef(onDebouncedChange);
+  callbackRef.current = onDebouncedChange;
+
+  useEffect(() => {
+    callbackRef.current?.(debounced);
+  }, [debounced]);
+
+  const pending = value.trim() !== debounced.trim();
+  const status = isLoading ? "Searching" : pending && value.trim().length >= 2 ? "Waiting" : "";
+
   return (
-    <div className="search-bar" role="search">
-      <Search size={20} className="search-bar__icon" aria-hidden="true" />
+    <form
+      className="search-bar"
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault();
+        callbackRef.current?.(value);
+      }}
+    >
+      <IconSearch className="icon" />
       <input
-        id="movie-search-input"
-        ref={inputRef}
-        type="search"
-        className="search-bar__input"
+        id={inputId}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Search movies by title (e.g. Inception, Interstellar, Dune)..."
-        aria-label="Search movies by title"
+        onChange={(event) => setValue(event.target.value)}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
         autoComplete="off"
+        spellCheck="false"
+        aria-label="Search movies by title"
+        aria-describedby={`${inputId}-hint`}
       />
-      {isSearching && (
-        <span
-          style={{
-            fontSize: '0.8rem',
-            color: 'var(--text-secondary)',
-            marginRight: '8px',
-          }}
-        >
-          Searching...
-        </span>
-      )}
-      {value && (
-        <button
-          type="button"
-          className="search-bar__clear"
-          onClick={onClear}
-          aria-label="Clear search"
-          title="Clear search"
-        >
-          <X size={18} />
+      <span className="search-status" id={`${inputId}-hint`} aria-live="polite">
+        {status}
+      </span>
+      {value ? (
+        <button type="button" className="icon-btn" aria-label="Clear search" onClick={() => setValue("")}>
+          <IconClose className="icon" />
         </button>
-      )}
-    </div>
+      ) : null}
+    </form>
   );
 }

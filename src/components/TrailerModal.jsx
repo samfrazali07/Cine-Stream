@@ -1,57 +1,52 @@
-import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useEffect } from "react";
+import Loading from "./Loading.jsx";
+import { safeYoutubeKey } from "../utils/helpers.js";
 
-export default function TrailerModal({ isOpen, onClose, videoKey, title }) {
+export default function TrailerModal({ title, status, youtubeKey, onClose }) {
+  const safeKey = safeYoutubeKey(youtubeKey);
+
   useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
     };
-
-    document.addEventListener('keydown', handleKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
+    window.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
     };
-  }, [isOpen, onClose]);
-
-  if (!isOpen || !videoKey) return null;
+  }, [onClose]);
 
   return (
-    <div
-      className="modal-overlay"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${title} trailer`}
-    >
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-box__header">
-          <h3 className="modal-box__title">{title} — Official Trailer</h3>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onClose}
-            aria-label="Close trailer"
-          >
-            <X size={20} />
-          </button>
-        </div>
-        <div className="modal-box__video-wrap">
-          <iframe
-            className="modal-box__iframe"
-            src={`https://www.youtube.com/embed/${videoKey}?autoplay=1&rel=0`}
-            title={`${title} trailer`}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
-          />
-        </div>
+    <div className="modal" role="dialog" aria-modal="true" aria-label={`${title} trailer`}>
+      <div className="modal-card">
+        <button type="button" className="modal-close" onClick={onClose}>
+          Close
+        </button>
+        {status === "loading" ? <Loading label="Cueing trailer" /> : null}
+        {status === "missing" ? (
+          <div className="modal-message">
+            <h3>No trailer on file</h3>
+            <p className="muted">TMDB doesn’t have a YouTube trailer for {title} yet.</p>
+          </div>
+        ) : null}
+        {status === "error" ? (
+          <div className="modal-message">
+            <h3>Trailer unavailable</h3>
+            <p className="muted">The video service didn’t respond. Try again in a moment.</p>
+          </div>
+        ) : null}
+        {status === "ready" && safeKey ? (
+          <div className="modal-frame">
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${safeKey}?autoplay=1&rel=0`}
+              title={`${title} trailer`}
+              allow="autoplay; encrypted-media; picture-in-picture"
+              allowFullScreen
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

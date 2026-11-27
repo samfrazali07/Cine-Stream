@@ -1,112 +1,148 @@
-# Cine-Stream — Netflix-Style Movie Discovery Platform
+# Cine-Stream
 
-**Cine-Stream** is a modern, responsive movie discovery Single Page Application (SPA) built with React.js, Vite, and the TMDB REST API. Designed with a Netflix-inspired dark interface (`#080B14`), glassmorphism accents, and smooth micro-interactions, it lets users browse popular films, watch YouTube trailers, search in real time with debouncing, curate persistent favorites, and discover movies by mood using Google Gemini AI.
+Cine-Stream is a dark, cinematic movie discovery app. It loads real titles from TMDB, searches with a 500ms debounce, infinitely scrolls the catalog, and keeps a private favorites list in the browser.
 
----
+The interface is inspired by a late-night screening room: ink backgrounds, a crimson accent, condensed display type, and posters that lift on hover. It is a single-page React app, not a static mock.
 
 ## Features
 
-- **Cinematic Hero Banner**: Showcases a featured popular movie with high-resolution backdrop art, rating, release date, overview, **More Info** navigation, and an interactive **Watch Trailer** modal powered by YouTube.
-- **Popular Movies & Responsive Grid**: Fetches real-time popular movies from TMDB (`GET /movie/popular`) with lazy-loaded posters (`loading="lazy"`) and a custom SVG fallback (`public/placeholder.svg`) for missing artwork.
-- **500ms Debounced Search**: Real-time title search (`GET /search/movie`) using a reusable `useDebounce` hook and `AbortController` to cancel stale in-flight requests and prevent unnecessary API calls on every keystroke.
-- **Native Infinite Scroll**: Powered by the browser `IntersectionObserver` API (`useInfiniteScroll`), automatically appending new pages without pagination buttons while deduplicating movie IDs and stopping cleanly at the final page.
-- **Persistent Favorites System**: One-click Heart toggle on any movie card or details page, persisted in `localStorage` and accessible via the dedicated `/favorites` route with empty-state handling.
-- **Dynamic Movie Details (`/movie/:id`)**: Displays backdrop, poster, tagline, rating, release date, runtime, original language, genres, full overview, embedded official trailer, and similar movies.
-- **AI Mood Matcher (Optional Advanced Feature)**: Describe your mood (e.g., *"I am feeling sad but want an action movie"*) to a secure serverless endpoint (`/api/mood-match`) backed by Google Gemini, which recommends a single title and fetches its live TMDB card. Gracefully displays a configuration notice if `GEMINI_API_KEY` is not set.
-- **Theme Toggle & Mobile Navigation**: Includes a responsive hamburger menu for mobile screens and a dark/light theme toggle persisted in `localStorage`.
+- Home hero with a live trending backdrop, rating, release date, trailer, and more-info link
+- Popular movies in a responsive grid, loaded from TMDB and extended with infinite scroll
+- Trending and top-rated rows
+- Title search that waits 500ms after typing stops, ignores outdated responses, and explains empty results
+- Movie cards with poster, title, year, TMDB rating, favorite heart, and a details route
+- Favorites saved in `localStorage`, restored on refresh, with a dedicated `/favorites` page and remove/clear actions
+- Movie details at `/movie/:id` with backdrop, poster, overview, genres, runtime, language, rating, trailer, cast, and similar titles
+- AI Mood Matcher powered by the Google Gemini API. It asks for one title, then looks that title up on TMDB
+- If Gemini is busy or the key is missing, a labeled local TMDB match still appears
+- Lazy-loaded posters and a placeholder when artwork is missing
+- Light and dark themes
+- Responsive navbar with search, favorites count, and a mobile menu
 
----
+## Technologies
 
-## Technologies Used
+- React 19 and Vite
+- React Router
+- React hooks (`useState`, `useEffect`, `useCallback`, `useMemo`, `useRef`)
+- Tailwind CSS 4 plus custom CSS
+- TMDB REST API via `fetch`
+- `IntersectionObserver` for infinite scroll
+- `localStorage` for favorites and theme
+- Google Gemini API (`gemini-3.5-flash-lite`, with fallback models) plus `api/mood.js` for hosted deploys
 
-- **Frontend**: React 18, Vite 6, React Router DOM v7
-- **Styling**: Modern CSS3 (CSS Custom Properties, CSS Grid, Flexbox, Glassmorphism)
-- **HTTP Client**: Axios (with `AbortController` support)
-- **Icons**: Lucide React
-- **Browser APIs**: `IntersectionObserver`, `localStorage`, `AbortController`
-- **External APIs**: TMDB REST API v3, Google Gemini API (via Vercel Serverless Function)
+## Installation
 
----
-
-## Installation Instructions
-
-1. **Clone the repository**
-   ```bash
-   git clone <your-repository-url>
-   cd Cine-Stream
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   ```
-
----
-
-## Obtaining a TMDB API Key
-
-1. Create a free account at [The Movie Database (TMDB)](https://www.themoviedb.org/).
-2. Go to **Settings -> API** and request/generate an **API Key (v3 auth)**.
-3. Copy your API Key.
-
----
-
-## Environment Variable Configuration
-
-1. Copy `.env.example` to `.env`:
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-2. Open `.env` and set your TMDB key:
-   ```env
-   VITE_TMDB_KEY=your_tmdb_api_key_here
-   ```
-3. *(Optional)* To enable the **AI Mood Matcher**, obtain a Gemini API key from [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY` in your server environment (do **not** prefix it with `VITE_`, so it is never bundled into client-side JavaScript).
-
----
-
-## Running Locally
-
-Start the Vite development server:
 ```bash
+npm install
+cp .env.example .env
 npm run dev
 ```
-Open `http://localhost:5173` in your browser.
 
-Restart the Vite server after changing `.env`. Do not use the VS Code Live Server extension: it serves files statically and does not compile the React app or load Vite environment variables.
+Open the URL Vite prints, usually `http://localhost:5173`.
 
-To test the `/api/mood-match` serverless function locally alongside the frontend, install the Vercel CLI and run:
+## TMDB API key
+
+1. Create a free account at [themoviedb.org](https://www.themoviedb.org/).
+2. Open **Settings → API** and request an API key (developer).
+3. Copy the v3 API key.
+4. Put it in `.env`:
+
 ```bash
-vercel dev
+VITE_TMDB_KEY=your_v3_key_here
 ```
 
-To create a production build and preview it locally:
+Restart the dev server after changing `.env`. Vite only exposes variables that start with `VITE_`. TMDB’s v3 key is a client key — restrict its referrer in the TMDB dashboard for production. Do not commit a private `.env`. The sprint example key is listed in `.env.example` so the project can be configured quickly; replace it with your own key before a public deploy.
+
+## Environment variables
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `VITE_TMDB_KEY` | `.env`, build time | TMDB v3 key used by the browser |
+| `GEMINI_API_KEY` | Server / `.env` | Gemini Auth key (`AQ.`) for `/api/mood` |
+| `VITE_GEMINI_API_KEY` | Build time | Same key, used by the static app so Mood Matcher can call Gemini directly |
+| `GEMINI_MODEL` / `VITE_GEMINI_MODEL` | Optional | Defaults to `gemini-3.5-flash-lite`, then falls back to `gemini-3.8-flash` |
+
+The included Gemini Auth key is loaded from `.env` at build time. If that key is removed, the rest of the app still works and the mood matcher falls back to a labeled TMDB match.
+
+## Scripts
+
 ```bash
-npm run build
-npm run preview
+npm run dev      # local development
+npm run build    # production build
+npm run preview  # preview the production build
 ```
 
----
+## Routes
 
-## Deployment Instructions (Vercel)
+- `/` — hero, mood matcher, rows, infinite popular grid
+- `/movies` — collections, genres, debounced search, infinite results
+- `/favorites` — saved titles
+- `/movie/:id` — details, trailer, similar movies
+- anything else — 404
 
-1. Push your code to a GitHub repository (ensure `.env` is ignored via `.gitignore`).
-2. Log in to [Vercel](https://vercel.com/) and click **Add New -> Project**.
-3. Import your GitHub repository.
-4. Vercel automatically detects **Vite** (`npm run build`, output directory `dist`).
-5. Under **Environment Variables**, add:
-   - `VITE_TMDB_KEY` = your TMDB v3 API key
-   - `GEMINI_API_KEY` = *(optional)* your Google Gemini API key for the AI Mood Matcher
-   Set these before deploying; Vite embeds `VITE_*` variables during the build, so redeploy after changing them.
-6. Click **Deploy**. `vercel.json` is included to route all SPA paths (`/favorites`, `/movie/:id`) cleanly to `index.html`.
+Press `/` to open search. Search requests are not sent until the query is at least 2 characters and 500ms have passed since the last keystroke.
 
----
+## Infinite scroll
+
+The popular grid and the movies page observe a sentinel at the bottom of the list. When it enters the viewport, the next TMDB page is appended:
+
+```js
+setMovies((prev) => uniqueById([...prev, ...results]));
+```
+
+In-flight requests are blocked, aborted when the query changes, and stopped when TMDB reports no further pages or a page adds no new ids.
+
+## Favorites
+
+Hearts toggle a movie object in `localStorage` under `cine-stream-favorites`. Duplicates are rejected by id. The list survives refresh. Remove a title from its card or clear the whole list from My Favorites.
+
+## AI mood matcher
+
+In this static build the browser calls Gemini directly with `VITE_GEMINI_API_KEY` (`x-goog-api-key` on `generativelanguage.googleapis.com`). Gemini must reply with exactly one movie title. That title is searched on TMDB and shown as a card.
+
+`api/mood.js` is the optional Vercel path. It reads `GEMINI_API_KEY` on the server and tries `gemini-3.5-flash-lite`, then `gemini-3.8-flash` if a model is busy. Local `npm run dev` uses the direct key, so Mood Matcher works without `vercel dev`.
+
+## Deploy on Vercel
+
+1. Push the repository.
+2. Import the project in Vercel.
+3. Set `VITE_TMDB_KEY` before the first production build.
+4. Optionally set `GEMINI_API_KEY` and `GEMINI_MODEL`.
+5. Deploy. `vercel.json` rewrites non-API routes to `index.html` so React Router can handle `/movie/:id` and `/favorites`.
+
+## Attribution
+
+Movie data and images are provided by [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+House photography is from Pexels (Tima Miroshnichenko, Donald Tong, Uday Veeru, HamZa NOUASRIA).
 
 ## Screenshots
 
-> Add screenshots of your running Cine-Stream application here after deployment:
-> - **Home & Hero Section** (`screenshots/home-hero.png`)
-> - **Search & Infinite Scroll Grid** (`screenshots/movie-grid.png`)
-> - **Movie Details & Trailer** (`screenshots/movie-details.png`)
-> - **My Favorites Page** (`screenshots/favorites.png`)
-> - **AI Mood Matcher** (`screenshots/mood-matcher.png`)
+Capture these after `npm run dev`. Paths below are suggestions for a `/docs` folder; they are not generated automatically.
+
+| Screen | Suggested file |
+| --- | --- |
+| Home hero and popular grid | `docs/home.png` |
+| Debounced search with results | `docs/search.png` |
+| Movie details and trailer | `docs/details.png` |
+| Favorites, including the empty state | `docs/favorites.png` |
+| Mood matcher configuration / match | `docs/mood.png` |
+| Mobile navigation | `docs/mobile.png` |
+
+## Project structure
+
+```text
+src/
+  components/   Navbar, Hero, MovieCard, MovieGrid, SearchBar, Loading, Footer, MoodMatcher
+  pages/        Home, Movies, Favorites, MovieDetails, NotFound
+  hooks/        useDebounce, useInfiniteScroll, useFavorites, usePagedMovies
+  services/     tmdbApi, geminiApi
+  context/      FavoritesContext, ThemeContext
+  utils/        helpers
+  App.tsx       route shell (Vite entry)
+api/mood.js     server-only Gemini function
+public/placeholder.svg
+.env.example
+```
+
+The Vite template entry is `src/main.tsx` and `src/App.tsx`. Feature modules are plain JavaScript so the data layer stays easy to read.

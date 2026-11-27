@@ -1,20 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 
-/**
- * Delays updating the returned value until `delay` ms have elapsed
- * since the last time `value` changed.
- */
-export function useDebounce(value, delay = 500) {
+export const SEARCH_DEBOUNCE_MS = 500;
+
+export function useDebounce(value, delay = SEARCH_DEBOUNCE_MS) {
   const [debouncedValue, setDebouncedValue] = useState(value);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedValue(value);
-    }, delay);
-
-    return () => {
-      clearTimeout(timer);
-    };
+    const timer = window.setTimeout(() => setDebouncedValue(value), delay);
+    return () => window.clearTimeout(timer);
   }, [value, delay]);
 
   return debouncedValue;

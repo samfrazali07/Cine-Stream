@@ -1,47 +1,30 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef } from "react";
 
 /**
- * Observes a sentinel element at the bottom of a list and invokes `onLoadMore`
- * when it enters the viewport, while `hasMore` is true and `isLoading` is false.
+ * Observes a sentinel element and calls `onIntersect` when it enters the viewport.
+ * The observer is disconnected on cleanup and while `enabled` is false, which
+ * also re-checks the sentinel after each page finishes loading.
  */
-export function useInfiniteScroll({
-  onLoadMore,
-  hasMore,
-  isLoading,
-  rootMargin = '280px',
-}) {
-  const observerTargetRef = useRef(null);
-  const onLoadMoreRef = useRef(onLoadMore);
+export function useInfiniteScroll(onIntersect, { enabled = true, rootMargin = "520px" } = {}) {
+  const ref = useRef(null);
+  const callbackRef = useRef(onIntersect);
+  callbackRef.current = onIntersect;
 
   useEffect(() => {
-    onLoadMoreRef.current = onLoadMore;
-  }, [onLoadMore]);
-
-  useEffect(() => {
-    const target = observerTargetRef.current;
-    if (!target || !hasMore || isLoading) return undefined;
+    if (!enabled) return undefined;
+    const node = ref.current;
+    if (!node) return undefined;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const firstEntry = entries[0];
-        if (firstEntry?.isIntersecting && hasMore && !isLoading) {
-          onLoadMoreRef.current();
-        }
+        if (entries.some((entry) => entry.isIntersecting)) callbackRef.current();
       },
-      {
-        root: null,
-        rootMargin,
-        threshold: 0.01,
-      }
+      { root: null, rootMargin, threshold: 0 }
     );
 
-    observer.observe(target);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [enabled, rootMargin]);
 
-    return () => {
-      observer.unobserve(target);
-      observer.disconnect();
-    };
-  }, [hasMore, isLoading, rootMargin]);
-
-  return observerTargetRef;
+  return ref;
 }

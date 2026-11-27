@@ -1,91 +1,56 @@
-import { memo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Heart, Star } from 'lucide-react';
-import { useFavorites } from '../hooks/useFavorites';
-import { formatRating, getPosterUrl, getReleaseYear } from '../utils/helpers';
+import { memo, useState } from "react";
+import { Link } from "react-router-dom";
+import Poster from "./Poster.jsx";
+import { IconHeart } from "./Icons.jsx";
+import { useFavorites } from "../context/FavoritesContext.jsx";
+import { formatRating, movieTitle, ratingTone, yearFromDate } from "../utils/helpers.js";
 
-const MovieCard = memo(function MovieCard({ movie }) {
-  const navigate = useNavigate();
-  const { isFavorite, toggleFavorite } = useFavorites();
+function MovieCard({ movie, showRemove = false }) {
+  const { isFavorite, toggleFavorite, removeFavorite } = useFavorites();
+  const [pop, setPop] = useState(false);
+  const title = movieTitle(movie);
+  const saved = isFavorite(movie.id);
+  const tone = ratingTone(movie.vote_average);
 
-  const favorite = isFavorite(movie.id);
-  const title = movie.title || movie.name || 'Untitled';
-  const year = getReleaseYear(movie.release_date);
-  const rating = formatRating(movie.vote_average);
-  const posterUrl = getPosterUrl(movie.poster_path);
-
-  const handleCardClick = useCallback(() => {
-    navigate(`/movie/${movie.id}`);
-  }, [navigate, movie.id]);
-
-  const handleKeyDown = useCallback(
-    (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        navigate(`/movie/${movie.id}`);
-      }
-    },
-    [navigate, movie.id]
-  );
-
-  const handleFavoriteClick = useCallback(
-    (e) => {
-      e.stopPropagation();
-      toggleFavorite(movie);
-    },
-    [movie, toggleFavorite]
-  );
+  function onHeart(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    setPop(true);
+    if (showRemove) removeFavorite(movie.id);
+    else toggleFavorite(movie);
+  }
 
   return (
-    <article
-      className="movie-card"
-      onClick={handleCardClick}
-      onKeyDown={handleKeyDown}
-      tabIndex={0}
-      role="button"
-      aria-label={`View details for ${title}`}
-    >
-      <div className="movie-card__poster-wrap">
-        <img
-          src={posterUrl}
-          alt={`${title} poster`}
-          className="movie-card__poster"
-          loading="lazy"
-          onError={(e) => {
-            if (!e.currentTarget.src.endsWith('/placeholder.svg')) {
-              e.currentTarget.src = '/placeholder.svg';
-            }
-          }}
-        />
-
-        <span className="movie-card__rating-badge" aria-label={`Rating ${rating}`}>
-          <Star size={13} fill="#F59E0B" color="#F59E0B" />
-          <span>{rating}</span>
-        </span>
-
-        <button
-          type="button"
-          className={`movie-card__fav-btn ${favorite ? 'movie-card__fav-btn--active' : ''}`}
-          onClick={handleFavoriteClick}
-          aria-label={favorite ? `Remove ${title} from favorites` : `Add ${title} to favorites`}
-          aria-pressed={favorite}
-          title={favorite ? 'Remove from Favorites' : 'Add to Favorites'}
-        >
-          <Heart size={17} fill={favorite ? 'currentColor' : 'none'} />
-        </button>
-      </div>
-
-      <div className="movie-card__body">
-        <h3 className="movie-card__title" title={title}>
-          {title}
-        </h3>
-        <div className="movie-card__meta">
-          <span>{year}</span>
-          <span>TMDB</span>
+    <article className="movie-card">
+      <Link to={`/movie/${movie.id}`} className="movie-card-link" aria-label={`Open details for ${title}`}>
+        <div className="movie-card-poster">
+          <Poster path={movie.poster_path} title={title} />
+          <span className={`rating-pill ${tone}`}>★ {formatRating(movie.vote_average)}</span>
         </div>
-      </div>
+        <div className="movie-card-meta">
+          <h3>{title}</h3>
+          <p>{yearFromDate(movie.release_date)}</p>
+        </div>
+      </Link>
+      <button
+        type="button"
+        className={`heart-btn ${saved ? "is-on" : ""} ${pop ? "is-pop" : ""}`}
+        aria-label={saved ? `Remove ${title} from favorites` : `Save ${title} to favorites`}
+        aria-pressed={saved}
+        onClick={onHeart}
+        onAnimationEnd={() => setPop(false)}
+      >
+        <IconHeart className="icon" filled={saved || showRemove} />
+      </button>
+      {showRemove ? (
+        <div className="movie-card-meta" style={{ paddingTop: 0 }}>
+          <button type="button" className="remove-link" onClick={() => removeFavorite(movie.id)}>
+            Remove favorite
+          </button>
+        </div>
+      ) : null}
     </article>
   );
-});
+}
 
-export default MovieCard;
+export default memo(MovieCard);

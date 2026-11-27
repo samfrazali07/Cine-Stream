@@ -1,143 +1,148 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Calendar, Flame, Info, Play, Star } from 'lucide-react';
-import { fetchMovieVideos } from '../services/tmdbApi';
-import {
-  formatDate,
-  formatRating,
-  getBackdropUrl,
-  pickBestTrailer,
-} from '../utils/helpers';
-import TrailerModal from './TrailerModal';
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import TrailerModal from "./TrailerModal.jsx";
+import { IconInfo, IconPlay } from "./Icons.jsx";
+import { getMovieVideos } from "../services/tmdbApi.js";
+import { backdropUrl, formatDate, formatRating, movieTitle, pickTrailer, ratingTone, truncate, yearFromDate } from "../utils/helpers.js";
+import { PHOTOS } from "../utils/helpers.js";
 
-export default function Hero({ movie }) {
-  const [trailerKey, setTrailerKey] = useState(null);
-  const [isTrailerOpen, setIsTrailerOpen] = useState(false);
-  const [trailerNotice, setTrailerNotice] = useState('');
+export default function Hero({ movies = [], loading = false, error = "", onRetry }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+  const [trailerStatus, setTrailerStatus] = useState("idle");
+  const [trailerKey, setTrailerKey] = useState("");
+
+  const safeIndex = movies.length ? index % movies.length : 0;
+  const movie = movies[safeIndex];
 
   useEffect(() => {
-    if (!movie?.id) return undefined;
+    setIndex(0);
+  }, [movies.length]);
 
-    const controller = new AbortController();
-    setTrailerKey(null);
-    setTrailerNotice('');
+  useEffect(() => {
+    if (!movie || movies.length < 2 || paused || trailerOpen) return undefined;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    if (window.matchMedia("(pointer: coarse)").matches) return undefined;
+    const timer = window.setInterval(() => {
+      setIndex((current) => (current + 1) % movies.length);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [movie, movies.length, paused, trailerOpen]);
 
-    fetchMovieVideos(movie.id, controller.signal)
-      .then((videos) => {
-        const best = pickBestTrailer(videos);
-        setTrailerKey(best?.key || null);
-      })
-      .catch((err) => {
-        if (err?.name !== 'AbortError') {
-          setTrailerKey(null);
-        }
-      });
+  const closeTrailer = useCallback(() => {
+    setTrailerOpen(false);
+    setTrailerStatus("idle");
+    setTrailerKey("");
+  }, []);
 
-    return () => controller.abort();
-  }, [movie?.id]);
-
-  if (!movie) {
-    return (
-      <section className="hero hero__skeleton">
-        <div className="container">
-          <div className="hero__content">
-            <span className="hero__pill">Featured Today</span>
-            <h1 className="hero__title">Discover Cinema</h1>
-            <p className="hero__overview">
-              Loading featured popular movie from TMDB...
-            </p>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  const backdropUrl = getBackdropUrl(movie.backdrop_path || movie.poster_path);
-  const title = movie.title || movie.name || 'Featured Movie';
-
-  const handleWatchTrailer = () => {
-    if (trailerKey) {
-      setTrailerNotice('');
-      setIsTrailerOpen(true);
-    } else {
-      setTrailerNotice('No official YouTube trailer is available for this title.');
+  const openTrailer = useCallback(async () => {
+    if (!movie) return;
+    setTrailerOpen(true);
+    setTrailerStatus("loading");
+    setTrailerKey("");
+    try {
+      const data = await getMovieVideos(movie.id);
+      const trailer = pickTrailer(data.results);
+      if (!trailer) {
+        setTrailerStatus("missing");
+        return;
+      }
+      setTrailerKey(trailer.key);
+      setTrailerStatus("ready");
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      setTrailerStatus("error");
     }
-  };
+  }, [movie]);
 
   return (
-    <>
-      <section className="hero" aria-label={`Featured movie: ${title}`}>
-        {backdropUrl && (
-          <img
-            src={backdropUrl}
-            alt={`${title} backdrop`}
-            className="hero__backdrop"
-          />
-        )}
-        <div className="hero__scrim" aria-hidden="true" />
-
-        <div className="container">
-          <div className="hero__content">
-            <span className="hero__pill">
-              <Flame size={14} />
-              Featured Popular Movie
-            </span>
-
-            <h1 className="hero__title">{title}</h1>
-
-            <div className="hero__meta">
-              <span className="hero__meta-item hero__rating">
-                <Star size={16} fill="#F59E0B" color="#F59E0B" />
-                {formatRating(movie.vote_average)} / 10
-              </span>
-              <span className="hero__meta-item">
-                <Calendar size={16} />
-                {formatDate(movie.release_date)}
-              </span>
+    <section
+      className="hero"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+    >
+      {loading ? <div className="hero-skeleton" /> : null}
+      {!loading && movie?.backdrop_path ? (
+        <img
+          key={movie.id}
+          className="hero-bg"
+          src={backdropUrl(movie.backdrop_path, "w1280")}
+          alt=""
+        />
+      ) : null}
+      {!loading && !movie ? (
+        <img className="hero-bg" src={PHOTOS.projector} alt="" />
+      ) : null}
+      <div className="hero-scrim" />
+      <div className="hero-fade" />
+      <p className="hero-spine">Now showing</p>
+      <div className="wrap hero-copy">
+        <p className="kicker" style={{ color: "#ffb4b7" }}>Featured screening</p>
+        {error ? (
+          <>
+            <h1 className="hero-title is-long">The marquee is dark</h1>
+            <p className="hero-overview">{error}</p>
+            {onRetry ? (
+              <div className="btn-row" style={{ marginTop: "1rem" }}>
+                <button type="button" className="btn btn-primary" onClick={onRetry}>
+                  Retry featured titles
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {!error && !movie && !loading ? (
+          <>
+            <h1 className="hero-title is-long">House lights down</h1>
+            <p className="hero-overview">No featured title came back from TMDB. The popular aisle below may still be open.</p>
+          </>
+        ) : null}
+        {movie ? (
+          <>
+            <h1 className={movieTitle(movie).length > 22 ? "hero-title is-long" : "hero-title"}>{movieTitle(movie)}</h1>
+            <div className="hero-meta">
+              <span className={`score ${ratingTone(movie.vote_average)}`}>★ {formatRating(movie.vote_average)} TMDB</span>
+              <span>{formatDate(movie.release_date)}</span>
+              <span>{yearFromDate(movie.release_date)}</span>
             </div>
-
-            <p className="hero__overview">
-              {movie.overview || 'No overview available for this featured title.'}
-            </p>
-
-            <div className="hero__actions">
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={handleWatchTrailer}
-              >
-                <Play size={18} fill="currentColor" />
-                Watch Trailer
+            <p className="hero-overview">{truncate(movie.overview, 220) || "No overview has been published for this title yet."}</p>
+            <div className="btn-row" style={{ marginTop: "1.2rem" }}>
+              <button type="button" className="btn btn-primary" onClick={openTrailer}>
+                <IconPlay className="icon" /> Watch Trailer
               </button>
-
-              <Link to={`/movie/${movie.id}`} className="btn btn--glass">
-                <Info size={18} />
-                More Info
+              <Link to={`/movie/${movie.id}`} className="btn btn-glass">
+                <IconInfo className="icon" /> More Info
               </Link>
             </div>
-
-            {trailerNotice && (
-              <p
-                style={{
-                  marginTop: '12px',
-                  fontSize: '0.88rem',
-                  color: '#FCA5A5',
-                }}
-                role="status"
-              >
-                {trailerNotice}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <TrailerModal
-        isOpen={isTrailerOpen}
-        onClose={() => setIsTrailerOpen(false)}
-        videoKey={trailerKey}
-        title={title}
-      />
-    </>
+            {movies.length > 1 ? (
+              <div className="hero-dots" role="tablist" aria-label="Featured movies">
+                {movies.map((item, itemIndex) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={itemIndex === safeIndex}
+                    aria-label={`Feature ${movieTitle(item)}`}
+                    className={itemIndex === safeIndex ? "is-on" : ""}
+                    onClick={() => setIndex(itemIndex)}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+      {trailerOpen ? (
+        <TrailerModal
+          title={movie ? movieTitle(movie) : "Trailer"}
+          status={trailerStatus}
+          youtubeKey={trailerKey}
+          onClose={closeTrailer}
+        />
+      ) : null}
+    </section>
   );
 }
