@@ -1,175 +1,233 @@
-import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import SearchBar from "../components/SearchBar.jsx";
-import MovieGrid from "../components/MovieGrid.jsx";
-import { discoverMovies, getMoviesByCategory, searchMovies } from "../services/tmdbApi.js";
-import { usePagedMovies } from "../hooks/usePagedMovies.js";
-import { BROWSE_GENRES, CATEGORIES, PHOTOS } from "../utils/helpers.js";
+import { useCallback } from 'react';
+import { useLocation, useNavigationType, useSearchParams } from 'react-router-dom';
+import { Check, LoaderCircle, RefreshCw, Search, SearchX, TriangleAlert, X } from 'lucide-react';
+import ApiKeyNotice from '../components/ApiKeyNotice';
+import { MovieGridSkeleton } from '../components/LoadingSkeleton';
+import MovieGrid from '../components/MovieGrid';
+import PopularSearches from '../components/PopularSearches';
+import SearchBar from '../components/SearchBar';
+import StatusMessage from '../components/StatusMessage';
+import useDocumentTitle from '../hooks/useDocumentTitle';
+import useInfiniteScroll from '../hooks/useInfiniteScroll';
+import useMovieSearch from '../hooks/useMovieSearch';
+import { OMDB_ERROR, describeError, isApiKeyConfigured } from '../services/omdb';
+import {
+  DEFAULT_DISCOVERY_QUERY,
+  MIN_SEARCH_LENGTH,
+  MOVIE_SEARCH_INPUT_ID,
+} from '../utils/constants';
+import { formatNumber, pluralize } from '../utils/helpers';
+
+const SKELETONS_WHILE_LOADING_MORE = 5;
+const supportsIntersectionObserver = typeof IntersectionObserver !== 'undefined';
 
 export default function Movies() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlQuery = searchParams.get("q") || "";
-  const urlGenre = searchParams.get("genre") || "";
-  const urlName = searchParams.get("name") || "";
-  const urlCategory = CATEGORIES.some((item) => item.id === searchParams.get("cat"))
-    ? searchParams.get("cat")
-    : "popular";
+  const location = useLocation();
+  const navigationType = useNavigationType();
 
-  const [query, setQuery] = useState(urlQuery);
-  const [category, setCategory] = useState(urlCategory);
-  const [genre, setGenre] = useState(urlGenre);
-  const [genreName, setGenreName] = useState(urlName);
-  const [searchSeed, setSearchSeed] = useState(0);
+  // The URL is the single source of truth for the query → /movies?q=batman
+  // (shareable, survives a reload, and works with the Back button).
+  const query = (searchParams.get('q') ?? '').trim();
+  const isSearching = query !== '';
+  const isTooShort = isSearching && query.length < MIN_SEARCH_LENGTH;
 
-  useEffect(() => {
-    setQuery(urlQuery);
-  }, [urlQuery]);
+  // Infinite scroll always pages through ONE query: the search term, or — when
+  // the input is empty — a default collection.
+  const activeTerm = isTooShort ? '' : query || DEFAULT_DISCOVERY_QUERY;
 
-  useEffect(() => {
-    setCategory(urlCategory);
-    setGenre(urlGenre);
-    setGenreName(urlName);
-  }, [urlCategory, urlGenre, urlName]);
+  useDocumentTitle(isSearching ? `“${query}” — Search` : 'Movies');
 
-  useEffect(() => {
-    document.title = query ? `Search “${query}” · Cine-Stream` : "Movies · Cine-Stream";
-  }, [query]);
+  const { movies, totalResults, hasMore, status, error, isLoading, isLoadingMore, loadMore, retry } =
+    useMovieSearch(activeTerm, { restore: navigationType === 'POP' });
 
-  const isSearching = query.trim().length >= 2;
-  const activeGenre = !isSearching ? genre : "";
-  const resetKey = isSearching ? `search:${query.trim()}` : activeGenre ? `genre:${activeGenre}` : `cat:${category}`;
+  // Invisible sentinel below the grid → loads the next page when it gets close.
+  const sentinelRef = useInfiniteScroll({
+    onLoadMore: loadMore,
+    hasMore,
+    isLoading: isLoading || isLoadingMore,
+    disabled: status === 'loadMoreError',
+  });
 
-  const fetcher = useCallback(
-    (page, signal) => {
-      if (query.trim().length >= 2) return searchMovies(query.trim(), page, signal);
-      if (genre) return discoverMovies({ genres: genre, page }, signal);
-      return getMoviesByCategory(category, page, signal);
+  // Called by <SearchBar> 500ms after the user stops typing.
+  // `replace` keeps the browser history clean while typing.
+  const handleSearch = useCallback(
+    (term) => {
+      setSearchParams(term ? { q: term } : {}, { replace: true });
     },
-    [query, genre, category]
+    [setSearchParams],
   );
 
-  const feed = usePagedMovies(fetcher, resetKey);
-  const activeCategory = CATEGORIES.find((item) => item.id === category) || CATEGORIES[0];
-  const heading = isSearching
-    ? `Results for “${query.trim()}”`
-    : activeGenre
-      ? genreName || "Genre"
-      : activeCategory.label;
+  const clearSearch = () => handleSearch('');
 
-  function selectCategory(next) {
-    const params = new URLSearchParams(searchParams);
-    params.set("cat", next);
-    params.delete("genre");
-    params.delete("name");
-    params.delete("q");
-    setSearchParams(params, { replace: true });
+  /* ----- one line that sums up what is on screen ----- */
+  let summary = '';
+  if (isTooShort) {
+    summary = 'Keep typing to search…';
+  } else if (isLoading) {
+    summary = 'Searching OMDb…';
+  } else if (status !== 'error' && movies.length === 0) {
+    summary = 'No matching titles';
+  } else if (status !== 'error') {
+    const total = Math.max(totalResults, movies.length);
+    summary = `Showing ${formatNumber(movies.length)} of ${formatNumber(total)} ${pluralize(total, 'title')}`;
   }
 
-  function selectGenre(next) {
-    const params = new URLSearchParams(searchParams);
-    params.set("genre", String(next.id));
-    params.set("name", next.name);
-    params.delete("q");
-    setSearchParams(params, { replace: true });
+  /* ----- main content for each state ----- */
+  let content;
+
+  if (isTooShort) {
+    content = (
+      <StatusMessage
+        icon={Search}
+        title="Keep typing…"
+        message={`Enter at least ${MIN_SEARCH_LENGTH} characters to search the catalogue.`}
+      />
+    );
+  } else if (isLoading) {
+    content = <MovieGridSkeleton count={12} />;
+  } else if (status === 'error') {
+    const isKeyProblem =
+      error?.code === OMDB_ERROR.MISSING_API_KEY || error?.code === OMDB_ERROR.INVALID_API_KEY;
+    const isTooBroad = error?.code === OMDB_ERROR.TOO_MANY_RESULTS;
+    const { title, message, canRetry } = describeError(error);
+
+    content = isKeyProblem ? (
+      <ApiKeyNotice reason="invalid" />
+    ) : (
+      <StatusMessage
+        tone={isTooBroad ? 'neutral' : 'error'}
+        icon={isTooBroad ? SearchX : TriangleAlert}
+        title={title}
+        message={message}
+      >
+        {canRetry && (
+          <button type="button" className="btn btn--primary btn--sm" onClick={retry}>
+            <RefreshCw aria-hidden="true" />
+            Try again
+          </button>
+        )}
+      </StatusMessage>
+    );
+  } else if (movies.length === 0) {
+    content = (
+      <StatusMessage
+        icon={SearchX}
+        title={`No movies found for “${activeTerm}”`}
+        message="Check the spelling, try fewer words, or pick one of the popular searches above."
+      >
+        {isSearching && (
+          <button type="button" className="btn btn--glass btn--sm" onClick={clearSearch}>
+            <X aria-hidden="true" />
+            Clear search
+          </button>
+        )}
+      </StatusMessage>
+    );
+  } else {
+    content = (
+      <MovieGrid
+        movies={movies}
+        skeletonCount={isLoadingMore ? SKELETONS_WHILE_LOADING_MORE : 0}
+        label={`Movies matching ${activeTerm}`}
+      />
+    );
   }
 
-  function clearFilters() {
-    setQuery("");
-    setSearchSeed((value) => value + 1);
-    setSearchParams({}, { replace: true });
-  }
+  const hasReachedEnd = status === 'success' && !hasMore && movies.length > 0;
 
   return (
-    <>
-      <section className="page-hero">
-        <img src={PHOTOS.vintageHouse} alt="" />
-        <div className="hero-scrim" />
-        <div className="wrap">
-          <p className="kicker" style={{ color: "#ffb4b7" }}>The library</p>
-          <h1 className="page-title">Movies</h1>
-          <p className="fine" style={{ color: "rgba(255,255,255,0.8)" }}>
-            Search waits 500ms after you pause. Scroll to load the next page.
-          </p>
-        </div>
-      </section>
-      <section className="page-block">
-        <div className="wrap">
-          <SearchBar
-            key={`${urlQuery}-${searchSeed}`}
-            defaultValue={urlQuery}
-            isLoading={isSearching && (feed.loading || feed.loadingMore)}
-            onDebouncedChange={(value) => setQuery(value.trim())}
-            placeholder="Search by title"
-          />
-          <p className="fine">Requests fire after a 500ms pause, not on every keystroke. One character is not enough.</p>
-          {query.trim().length === 1 ? <p className="fine">Type one more character to search.</p> : null}
+    <div className="page container discover">
+      <header className="page-header">
+        <p className="eyebrow">
+          <span className="eyebrow__dot" aria-hidden="true" />
+          Movie discovery
+        </p>
+        <h1 className="page-header__title">Find your next favorite film</h1>
+        <p className="page-header__text">
+          Search the OMDb catalogue by title. Results update as you type and keep loading as you
+          scroll.
+        </p>
 
-          {!isSearching ? (
-            <div className="filters">
-              <div className="filter-row" role="tablist" aria-label="Collections">
-                {CATEGORIES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`filter-btn ${!activeGenre && category === item.id ? "is-on" : ""}`}
-                    onClick={() => selectCategory(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <div className="filter-row" aria-label="Genres">
-                {BROWSE_GENRES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`filter-btn ${activeGenre === String(item.id) ? "is-on" : ""}`}
-                    onClick={() => selectGenre(item)}
-                  >
-                    {item.name}
-                  </button>
-                ))}
-                {activeGenre || urlQuery ? (
-                  <button type="button" className="filter-btn" onClick={clearFilters}>
-                    Clear
-                  </button>
-                ) : null}
-              </div>
+        <SearchBar
+          id={MOVIE_SEARCH_INPUT_ID}
+          value={query}
+          onSearch={handleSearch}
+          autoFocus={Boolean(location.state?.focusSearch)}
+          placeholder="Search movies by title…"
+        />
+
+        <PopularSearches compact activeTerm={activeTerm} />
+      </header>
+
+      {!isApiKeyConfigured ? (
+        <ApiKeyNotice />
+      ) : (
+        <section className="results" aria-labelledby="results-title">
+          <div className="results__header">
+            <div>
+              <h2 id="results-title" className="section-title">
+                {isSearching ? (
+                  <span>
+                    Results for <q>{query}</q>
+                  </span>
+                ) : (
+                  <span>Spotlight: {DEFAULT_DISCOVERY_QUERY}</span>
+                )}
+              </h2>
+              <p className="results__summary" aria-live="polite">
+                {summary}
+              </p>
             </div>
-          ) : (
-            <div className="filters">
-              <button type="button" className="filter-btn" onClick={clearFilters}>
+
+            {isSearching && (
+              <button type="button" className="btn btn--ghost btn--sm" onClick={clearSearch}>
+                <X aria-hidden="true" />
                 Clear search
+              </button>
+            )}
+          </div>
+
+          {content}
+
+          {/* Infinite scroll sentinel: invisible, always at the bottom of the grid. */}
+          <div ref={sentinelRef} className="scroll-sentinel" aria-hidden="true" />
+
+          {isLoadingMore && (
+            <p className="results__loading" role="status">
+              <LoaderCircle className="spinner" aria-hidden="true" />
+              Loading more movies…
+            </p>
+          )}
+
+          {status === 'loadMoreError' && (
+            <div className="results__error" role="alert">
+              <p>We couldn’t load more movies. {describeError(error).message}</p>
+              <button type="button" className="btn btn--glass btn--sm" onClick={retry}>
+                <RefreshCw aria-hidden="true" />
+                Try again
               </button>
             </div>
           )}
 
-          <div className="section-head">
-            <div>
-              <p className="kicker">{isSearching ? "Search" : "Now playing the aisle"}</p>
-              <h2>{heading}</h2>
+          {/* Only for browsers without IntersectionObserver */}
+          {!supportsIntersectionObserver && hasMore && status === 'success' && (
+            <div className="results__more">
+              <button type="button" className="btn btn--glass" onClick={loadMore}>
+                Load more movies
+              </button>
             </div>
-            <p className="fine" aria-live="polite">
-              {feed.movies.length ? `${feed.movies.length} titles` : ""}
+          )}
+
+          {hasReachedEnd && (
+            <p className="results__end">
+              <Check aria-hidden="true" size={16} />
+              That’s everything — {formatNumber(movies.length)}{' '}
+              {pluralize(movies.length, 'title')} for “{activeTerm}”
             </p>
-          </div>
-          <MovieGrid
-            movies={feed.movies}
-            loading={feed.loading}
-            loadingMore={feed.loadingMore}
-            error={feed.error}
-            hasMore={feed.hasMore}
-            onLoadMore={feed.loadMore}
-            onRetry={feed.reload}
-            emptyTitle={isSearching ? "No movies found" : "This collection is empty"}
-            emptyText={
-              isSearching
-                ? `Nothing matched “${query.trim()}”. Check the spelling or try a shorter title.`
-                : "TMDB returned an empty page for this filter."
-            }
-          />
-        </div>
-      </section>
-    </>
+          )}
+        </section>
+      )}
+    </div>
   );
 }

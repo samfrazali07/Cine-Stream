@@ -1,52 +1,37 @@
-import MovieCard from "./MovieCard.jsx";
-import Loading, { EmptyState, ErrorState, SkeletonGrid } from "./Loading.jsx";
-import { useInfiniteScroll } from "../hooks/useInfiniteScroll.js";
+import { memo } from 'react';
+import MovieCard from './MovieCard';
+import { MovieCardSkeleton } from './LoadingSkeleton';
+import useFavorites from '../hooks/useFavorites';
 
-export default function MovieGrid({
-  movies = [],
-  loading = false,
-  loadingMore = false,
-  error = "",
-  hasMore = false,
-  onLoadMore,
-  onRetry,
-  emptyTitle = "No titles in this aisle",
-  emptyText = "Try another search or come back when the program changes.",
-  showRemove = false,
-}) {
-  const sentinelRef = useInfiniteScroll(onLoadMore || (() => {}), {
-    enabled: Boolean(hasMore && onLoadMore && !loading && !loadingMore && !error),
-  });
-
-  if (loading && movies.length === 0) return <SkeletonGrid />;
-
-  if (error && movies.length === 0) {
-    return <ErrorState message={error} onRetry={onRetry} />;
-  }
-
-  if (!loading && movies.length === 0) {
-    return <EmptyState title={emptyTitle} text={emptyText} />;
-  }
+/**
+ * Responsive grid of movie cards.
+ *
+ * `skeletonCount` appends placeholder cards to the same grid — used while
+ * the next page of an infinite scroll is loading.
+ */
+function MovieGrid({ movies, skeletonCount = 0, onRemove, label = 'Movies' }) {
+  const { favoriteIds, toggleFavorite } = useFavorites();
 
   return (
-    <div>
-      <div className="movie-grid" role="list">
-        {movies.map((movie) => (
-          <div role="listitem" key={movie.id}>
-            <MovieCard movie={movie} showRemove={showRemove} />
-          </div>
-        ))}
-      </div>
-      {hasMore ? <div ref={sentinelRef} className="sentinel" aria-hidden="true" /> : null}
-      {loadingMore ? <Loading label="Loading more movies" /> : null}
-      {error && movies.length > 0 ? (
-        <div style={{ marginTop: "1rem" }}>
-          <ErrorState message={error} onRetry={onRetry} />
-        </div>
-      ) : null}
-      {!hasMore && !loading && !loadingMore && movies.length > 0 ? (
-        <p className="end-note">You’ve reached the end of this reel.</p>
-      ) : null}
-    </div>
+    <ul className="movie-grid" role="list" aria-label={label}>
+      {movies.map((movie) => (
+        <li key={movie.imdbID} className="movie-grid__item">
+          <MovieCard
+            movie={movie}
+            isFavorite={favoriteIds.has(movie.imdbID)}
+            onToggleFavorite={toggleFavorite}
+            onRemove={onRemove}
+          />
+        </li>
+      ))}
+
+      {Array.from({ length: skeletonCount }, (_, index) => (
+        <li key={`skeleton-${index}`} className="movie-grid__item" aria-hidden="true">
+          <MovieCardSkeleton />
+        </li>
+      ))}
+    </ul>
   );
 }
+
+export default memo(MovieGrid);

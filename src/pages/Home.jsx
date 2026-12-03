@@ -1,110 +1,64 @@
-import { useCallback, useEffect, useState } from "react";
-import Hero from "../components/Hero.jsx";
-import MoodMatcher from "../components/MoodMatcher.jsx";
-import MovieRow from "../components/MovieRow.jsx";
-import MovieGrid from "../components/MovieGrid.jsx";
-import { getMoviesByCategory, getPopularMovies, getTrendingMovies } from "../services/tmdbApi.js";
-import { usePagedMovies } from "../hooks/usePagedMovies.js";
-import { sanitizeMovies } from "../utils/helpers.js";
+import { TriangleAlert } from 'lucide-react';
+import ApiKeyNotice from '../components/ApiKeyNotice';
+import Hero from '../components/Hero';
+import MovieRow from '../components/MovieRow';
+import PopularSearches from '../components/PopularSearches';
+import StatusMessage from '../components/StatusMessage';
+import useAsyncData from '../hooks/useAsyncData';
+import useDocumentTitle from '../hooks/useDocumentTitle';
+import {
+  OMDB_ERROR,
+  describeError,
+  getMovieByTitle,
+  isApiKeyConfigured,
+  isServiceBlocked,
+} from '../services/omdb';
+import { HERO_TITLES, HOME_SECTIONS } from '../utils/constants';
+
+// Picked once per page load, so the hero stays the same while you browse around.
+const featuredTitle = HERO_TITLES[Math.floor(Math.random() * HERO_TITLES.length)];
+
+const [firstSection, ...otherSections] = HOME_SECTIONS;
 
 export default function Home() {
-  const [trending, setTrending] = useState([]);
-  const [topRated, setTopRated] = useState([]);
-  const [spotlightStatus, setSpotlightStatus] = useState("loading");
-  const [spotlightError, setSpotlightError] = useState("");
-  const [topStatus, setTopStatus] = useState("loading");
-  const [topError, setTopError] = useState("");
+  useDocumentTitle('');
 
-  const loadSpotlight = useCallback(async (signal) => {
-    setSpotlightStatus("loading");
-    setSpotlightError("");
-    try {
-      const data = await getTrendingMovies(signal);
-      const movies = sanitizeMovies(data.results);
-      setTrending(movies);
-      setSpotlightStatus(movies.length ? "ready" : "empty");
-    } catch (error) {
-      if (error?.name === "AbortError") return;
-      setSpotlightError(error.message || "Featured titles could not be loaded.");
-      setSpotlightStatus("error");
-    }
-  }, []);
+  // Hero: a real movie looked up by title (GET ?t=<title>).
+  const hero = useAsyncData(isApiKeyConfigured ? `hero:${featuredTitle}` : null, (signal) =>
+    getMovieByTitle(featuredTitle, { signal }),
+  );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    loadSpotlight(controller.signal);
-    setTopStatus("loading");
-    setTopError("");
-    getMoviesByCategory("top_rated", 1, controller.signal)
-      .then((data) => {
-        setTopRated(sanitizeMovies(data.results).slice(0, 16));
-        setTopStatus("ready");
-      })
-      .catch((error) => {
-        if (error?.name === "AbortError") return;
-        setTopError(error.message || "Top rated titles could not be loaded.");
-        setTopStatus("error");
-      });
-    return () => controller.abort();
-  }, [loadSpotlight]);
+  // Invalid key or daily limit reached → one clear message instead of four failing rows.
+  const isBlocked = isServiceBlocked(hero.error);
+  const canLoadMovies = isApiKeyConfigured && !isBlocked;
 
-  const fetchPopular = useCallback((page, signal) => getPopularMovies(page, signal), []);
-  const popular = usePagedMovies(fetchPopular, "home-popular");
-
-  useEffect(() => {
-    document.title = "Cine-Stream — Movie Discovery";
-  }, []);
-
-  const featured = trending.filter((movie) => movie.backdrop_path).slice(0, 6);
+  let serviceMessage = null;
+  if (!isApiKeyConfigured) {
+    serviceMessage = <ApiKeyNotice />;
+  } else if (hero.error?.code === OMDB_ERROR.INVALID_API_KEY) {
+    serviceMessage = <ApiKeyNotice reason="invalid" />;
+  } else if (isBlocked) {
+    const { title, message } = describeError(hero.error);
+    serviceMessage = (
+      <StatusMessage compact tone="error" icon={TriangleAlert} title={title} message={message} />
+    );
+  }
 
   return (
     <>
-      <Hero
-        movies={featured}
-        loading={spotlightStatus === "loading"}
-        error={spotlightError}
-        onRetry={() => loadSpotlight()}
-      />
-      <MoodMatcher />
-      <MovieRow
-        kicker="This week"
-        title="Trending"
-        movies={trending.slice(0, 16)}
-        loading={spotlightStatus === "loading"}
-        error={spotlightError}
-      />
-      <MovieRow
-        kicker="Critics' aisle"
-        title="Top rated"
-        movies={topRated}
-        loading={topStatus === "loading"}
-        error={topError}
-      />
-      <section className="section" aria-labelledby="popular-heading">
-        <div className="wrap">
-          <div className="section-head">
-            <div>
-              <p className="kicker">Keep scrolling</p>
-              <h2 id="popular-heading">Popular movies</h2>
-              <p className="fine">Live from TMDB. New pages arrive when you reach the bottom — no pager, no duplicates.</p>
-            </div>
-            <p className="fine" aria-live="polite">
-              {popular.movies.length ? `${popular.movies.length} titles loaded` : ""}
-            </p>
-          </div>
-          <MovieGrid
-            movies={popular.movies}
-            loading={popular.loading}
-            loadingMore={popular.loadingMore}
-            error={popular.error}
-            hasMore={popular.hasMore}
-            onLoadMore={popular.loadMore}
-            onRetry={popular.reload}
-            emptyTitle="Popular aisle is empty"
-            emptyText="TMDB didn’t return popular titles. Retry in a moment."
-          />
-        </div>
-      </section>
+      <Hero movie={hero.data} isLoading={isApiKeyConfigured && hero.isLoading} />
+
+      <div className="container home__content">
+        {serviceMessage}
+
+        {/* The first row loads right away; the others wait until they are scrolled near. */}
+        {canLoadMovies && <MovieRow section={firstSection} eager />}
+
+        <PopularSearches />
+
+        {canLoadMovies &&
+          otherSections.map((section) => <MovieRow key={section.id} section={section} />)}
+      </div>
     </>
   );
 }

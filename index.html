@@ -2,33 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#05070d" />
     <meta
       name="description"
-      content="Cine-Stream is a dark, cinematic movie discovery desk. Browse TMDB titles, search, save favorites, and match a mood."
+      content="Cine-Stream is a Netflix-inspired movie explorer. Search films as you type, scroll endlessly through results, dive into the details and save your favorites. Movie data provided by OMDb."
     />
-    <meta name="theme-color" content="#080B14" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e50914'/%3E%3Cpath d='M26 20v24l20-12z' fill='%23fff'/%3E%3C/svg%3E"
+    />
+
+    <!-- Fonts: Bebas Neue (display) + Inter (text) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="preconnect" href="https://image.tmdb.org" />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Instrument+Serif:ital@0;1&family=Outfit:wght@360;460;560;650;750&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <title>Cine-Stream — Movie Discovery</title>
-    <script>
-      try {
-        var theme = localStorage.getItem("cine-stream-theme");
-        document.documentElement.dataset.theme = theme === "light" || theme === "dark" ? theme : "dark";
-      } catch (error) {
-        document.documentElement.dataset.theme = "dark";
-      }
-    </script>
+
+    <!-- Warm up the connections used for movie data and posters -->
+    <link rel="preconnect" href="https://www.omdbapi.com" crossorigin />
+    <link rel="preconnect" href="https://m.media-amazon.com" />
+
+    <title>Cine-Stream — Discover Movies</title>
   </head>
   <body>
+    <noscript>Cine-Stream needs JavaScript to run. Please enable it and reload the page.</noscript>
     <div id="root"></div>
-    <noscript>Cine-Stream needs JavaScript to load the catalog.</noscript>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

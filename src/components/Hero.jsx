@@ -1,148 +1,165 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import TrailerModal from "./TrailerModal.jsx";
-import { IconInfo, IconPlay } from "./Icons.jsx";
-import { getMovieVideos } from "../services/tmdbApi.js";
-import { backdropUrl, formatDate, formatRating, movieTitle, pickTrailer, ratingTone, truncate, yearFromDate } from "../utils/helpers.js";
-import { PHOTOS } from "../utils/helpers.js";
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Clock, Compass, Heart, Info, Star } from 'lucide-react';
+import Poster from './Poster';
+import { HeroSkeleton } from './LoadingSkeleton';
+import useFavorites from '../hooks/useFavorites';
+import { formatRuntime, getPosterUrl, hasValue, splitList } from '../utils/helpers';
 
-export default function Hero({ movies = [], loading = false, error = "", onRetry }) {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [trailerOpen, setTrailerOpen] = useState(false);
-  const [trailerStatus, setTrailerStatus] = useState("idle");
-  const [trailerKey, setTrailerKey] = useState("");
+/**
+ * Cinematic hero for the Home page.
+ *
+ * `movie` is a real OMDb response (looked up by title). OMDb only provides
+ * posters, so the "backdrop" is the poster itself — blurred, enlarged and
+ * darkened — with the sharp poster floating next to the text.
+ */
+export default function Hero({ movie, isLoading = false }) {
+  if (isLoading) return <HeroSkeleton />;
+  if (!movie) return <HeroFallback />;
+  return <FeaturedMovie movie={movie} />;
+}
 
-  const safeIndex = movies.length ? index % movies.length : 0;
-  const movie = movies[safeIndex];
+function FeaturedMovie({ movie }) {
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const [backdropFailed, setBackdropFailed] = useState(false);
 
-  useEffect(() => {
-    setIndex(0);
-  }, [movies.length]);
-
-  useEffect(() => {
-    if (!movie || movies.length < 2 || paused || trailerOpen) return undefined;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
-    if (window.matchMedia("(pointer: coarse)").matches) return undefined;
-    const timer = window.setInterval(() => {
-      setIndex((current) => (current + 1) % movies.length);
-    }, 8000);
-    return () => window.clearInterval(timer);
-  }, [movie, movies.length, paused, trailerOpen]);
-
-  const closeTrailer = useCallback(() => {
-    setTrailerOpen(false);
-    setTrailerStatus("idle");
-    setTrailerKey("");
-  }, []);
-
-  const openTrailer = useCallback(async () => {
-    if (!movie) return;
-    setTrailerOpen(true);
-    setTrailerStatus("loading");
-    setTrailerKey("");
-    try {
-      const data = await getMovieVideos(movie.id);
-      const trailer = pickTrailer(data.results);
-      if (!trailer) {
-        setTrailerStatus("missing");
-        return;
-      }
-      setTrailerKey(trailer.key);
-      setTrailerStatus("ready");
-    } catch (err) {
-      if (err?.name === "AbortError") return;
-      setTrailerStatus("error");
-    }
-  }, [movie]);
+  const posterUrl = getPosterUrl(movie.Poster);
+  const genres = splitList(movie.Genre).slice(0, 3);
+  const runtime = formatRuntime(movie.Runtime);
+  const isSaved = isFavorite(movie.imdbID);
 
   return (
-    <section
-      className="hero"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocusCapture={() => setPaused(true)}
-      onBlurCapture={() => setPaused(false)}
-    >
-      {loading ? <div className="hero-skeleton" /> : null}
-      {!loading && movie?.backdrop_path ? (
-        <img
-          key={movie.id}
-          className="hero-bg"
-          src={backdropUrl(movie.backdrop_path, "w1280")}
-          alt=""
-        />
-      ) : null}
-      {!loading && !movie ? (
-        <img className="hero-bg" src={PHOTOS.projector} alt="" />
-      ) : null}
-      <div className="hero-scrim" />
-      <div className="hero-fade" />
-      <p className="hero-spine">Now showing</p>
-      <div className="wrap hero-copy">
-        <p className="kicker" style={{ color: "#ffb4b7" }}>Featured screening</p>
-        {error ? (
-          <>
-            <h1 className="hero-title is-long">The marquee is dark</h1>
-            <p className="hero-overview">{error}</p>
-            {onRetry ? (
-              <div className="btn-row" style={{ marginTop: "1rem" }}>
-                <button type="button" className="btn btn-primary" onClick={onRetry}>
-                  Retry featured titles
-                </button>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-        {!error && !movie && !loading ? (
-          <>
-            <h1 className="hero-title is-long">House lights down</h1>
-            <p className="hero-overview">No featured title came back from TMDB. The popular aisle below may still be open.</p>
-          </>
-        ) : null}
-        {movie ? (
-          <>
-            <h1 className={movieTitle(movie).length > 22 ? "hero-title is-long" : "hero-title"}>{movieTitle(movie)}</h1>
-            <div className="hero-meta">
-              <span className={`score ${ratingTone(movie.vote_average)}`}>★ {formatRating(movie.vote_average)} TMDB</span>
-              <span>{formatDate(movie.release_date)}</span>
-              <span>{yearFromDate(movie.release_date)}</span>
-            </div>
-            <p className="hero-overview">{truncate(movie.overview, 220) || "No overview has been published for this title yet."}</p>
-            <div className="btn-row" style={{ marginTop: "1.2rem" }}>
-              <button type="button" className="btn btn-primary" onClick={openTrailer}>
-                <IconPlay className="icon" /> Watch Trailer
-              </button>
-              <Link to={`/movie/${movie.id}`} className="btn btn-glass">
-                <IconInfo className="icon" /> More Info
-              </Link>
-            </div>
-            {movies.length > 1 ? (
-              <div className="hero-dots" role="tablist" aria-label="Featured movies">
-                {movies.map((item, itemIndex) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={itemIndex === safeIndex}
-                    aria-label={`Feature ${movieTitle(item)}`}
-                    className={itemIndex === safeIndex ? "is-on" : ""}
-                    onClick={() => setIndex(itemIndex)}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </>
-        ) : null}
+    <section className="hero" aria-labelledby="hero-title">
+      <div className="hero__backdrop" aria-hidden="true">
+        {/* Above the fold → loaded eagerly, never lazy. */}
+        {posterUrl && !backdropFailed && (
+          <img
+            decoding="async"
+            fetchPriority="high"
+            src={posterUrl}
+            alt=""
+            onError={() => setBackdropFailed(true)}
+          />
+        )}
       </div>
-      {trailerOpen ? (
-        <TrailerModal
-          title={movie ? movieTitle(movie) : "Trailer"}
-          status={trailerStatus}
-          youtubeKey={trailerKey}
-          onClose={closeTrailer}
-        />
-      ) : null}
+      <div className="hero__shade" aria-hidden="true" />
+
+      <div className="container hero__inner">
+        <div className="hero__content">
+          <p className="eyebrow">
+            <span className="eyebrow__dot" aria-hidden="true" />
+            Featured tonight
+          </p>
+
+          <h1
+            id="hero-title"
+            className={`hero__title ${movie.Title.length > 22 ? 'hero__title--long' : ''}`}
+          >
+            {movie.Title}
+          </h1>
+
+          <ul className="hero__meta" role="list" aria-label="Movie facts">
+            {hasValue(movie.imdbRating) && (
+              <li className="rating" aria-label={`IMDb rating ${movie.imdbRating} out of 10`}>
+                <Star fill="currentColor" aria-hidden="true" />
+                <strong>{movie.imdbRating}</strong>
+                <span>/10 IMDb</span>
+              </li>
+            )}
+            {hasValue(movie.Year) && <li>{movie.Year}</li>}
+            {hasValue(movie.Rated) && (
+              <li>
+                <span className="badge">{movie.Rated}</span>
+              </li>
+            )}
+            {runtime && (
+              <li>
+                <Clock aria-hidden="true" />
+                {runtime}
+              </li>
+            )}
+          </ul>
+
+          {genres.length > 0 && (
+            <ul className="hero__genres" role="list" aria-label="Genres">
+              {genres.map((genre) => (
+                <li key={genre} className="chip chip--static">
+                  {genre}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {hasValue(movie.Plot) && <p className="hero__plot">{movie.Plot}</p>}
+
+          <div className="hero__actions">
+            <Link to="/movies" className="btn btn--primary btn--lg">
+              <Compass aria-hidden="true" />
+              Explore Movies
+            </Link>
+            <Link to={`/movie/${movie.imdbID}`} className="btn btn--glass btn--lg">
+              <Info aria-hidden="true" />
+              View Details
+            </Link>
+            <button
+              type="button"
+              className={`btn btn--glass btn--icon btn--lg ${isSaved ? 'is-active' : ''}`}
+              onClick={() => toggleFavorite(movie)}
+              aria-pressed={isSaved}
+              aria-label={
+                isSaved
+                  ? `Remove ${movie.Title} from My Favorites`
+                  : `Add ${movie.Title} to My Favorites`
+              }
+              title={isSaved ? 'Remove from My Favorites' : 'Add to My Favorites'}
+            >
+              <Heart fill={isSaved ? 'currentColor' : 'none'} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <Link
+          to={`/movie/${movie.imdbID}`}
+          className="hero__poster"
+          aria-label={`View details for ${movie.Title}`}
+        >
+          <Poster src={movie.Poster} title={movie.Title} eager />
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/** Shown when no featured movie could be loaded (no API key, offline…). */
+function HeroFallback() {
+  return (
+    <section className="hero hero--fallback" aria-labelledby="hero-title">
+      <div className="hero__shade" aria-hidden="true" />
+
+      <div className="container hero__inner">
+        <div className="hero__content">
+          <p className="eyebrow">
+            <span className="eyebrow__dot" aria-hidden="true" />
+            Welcome to Cine-Stream
+          </p>
+          <h1 id="hero-title" className="hero__title hero__title--long">
+            Your next movie night starts here
+          </h1>
+          <p className="hero__plot">
+            Search thousands of films, dive into the details and build your own list of favorites.
+          </p>
+          <div className="hero__actions">
+            <Link to="/movies" className="btn btn--primary btn--lg">
+              <Compass aria-hidden="true" />
+              Explore Movies
+            </Link>
+            <Link to="/favorites" className="btn btn--glass btn--lg">
+              <Heart aria-hidden="true" />
+              My Favorites
+            </Link>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

@@ -1,38 +1,50 @@
-import { Link } from "react-router-dom";
-import Logo from "./Logo.jsx";
+import { Link } from 'react-router-dom';
+import Brand from './Brand';
 
 export default function Footer() {
+  const year = new Date().getFullYear();
+
   return (
     <footer className="footer">
-      <div className="wrap footer-grid">
-        <div>
-          <Logo />
-          <p className="legal" style={{ marginTop: "0.8rem" }}>
-            Programmed for late nights. Cine-Stream is a discovery desk — trailers play from YouTube, posters come from TMDB, and favorites stay on this device.
-          </p>
-          <p className="legal">
-            This product uses the TMDB API but is not endorsed or certified by TMDB.{" "}
-            <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
-              themoviedb.org
-            </a>
+      <div className="container footer__inner">
+        <div className="footer__brand">
+          <Brand />
+          <p>
+            A Netflix-inspired movie explorer. Search, discover and save the films you love.
           </p>
         </div>
-        <div>
-          <div className="footer-links">
-            <Link to="/">Home</Link>
-            <Link to="/movies">Movies</Link>
-            <Link to="/favorites">My Favorites</Link>
-            <a href="https://www.themoviedb.org/documentation/api" target="_blank" rel="noreferrer">
-              TMDB API
+
+        <nav className="footer__column" aria-label="Footer">
+          <h2 className="footer__heading">Explore</h2>
+          <ul role="list">
+            <li>
+              <Link to="/">Home</Link>
+            </li>
+            <li>
+              <Link to="/movies">Movies</Link>
+            </li>
+            <li>
+              <Link to="/favorites">My Favorites</Link>
+            </li>
+          </ul>
+        </nav>
+
+        <div className="footer__column">
+          <h2 className="footer__heading">Data</h2>
+          <p>
+            Movie data and posters are provided by the{' '}
+            <a href="https://www.omdbapi.com/" target="_blank" rel="noopener noreferrer">
+              OMDb API
             </a>
-            <a href="https://www.pexels.com" target="_blank" rel="noreferrer">
-              House photography via Pexels
-            </a>
-          </div>
-          <p className="legal" style={{ marginTop: "0.8rem" }}>
-            Theater stills by Tima Miroshnichenko, Donald Tong, and Uday Veeru. Mood lights by HamZa NOUASRIA.
+            .
           </p>
+          <p>Trailers open a YouTube search — OMDb does not include trailer links.</p>
         </div>
+      </div>
+
+      <div className="container footer__bottom">
+        <p>© {year} Cine-Stream · Built with React + Vite as a learning project.</p>
+        <p>Not affiliated with Netflix, IMDb or OMDb.</p>
       </div>
     </footer>
   );

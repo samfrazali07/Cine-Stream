@@ -1,54 +1,63 @@
-import { memo, useState } from "react";
-import { Link } from "react-router-dom";
-import Poster from "./Poster.jsx";
-import { IconHeart } from "./Icons.jsx";
-import { useFavorites } from "../context/FavoritesContext.jsx";
-import { formatRating, movieTitle, ratingTone, yearFromDate } from "../utils/helpers.js";
+import { memo } from 'react';
+import { Link } from 'react-router-dom';
+import { Heart, Play, Trash2 } from 'lucide-react';
+import Poster from './Poster';
 
-function MovieCard({ movie, showRemove = false }) {
-  const { isFavorite, toggleFavorite, removeFavorite } = useFavorites();
-  const [pop, setPop] = useState(false);
-  const title = movieTitle(movie);
-  const saved = isFavorite(movie.id);
-  const tone = ratingTone(movie.vote_average);
-
-  function onHeart(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    setPop(true);
-    if (showRemove) removeFavorite(movie.id);
-    else toggleFavorite(movie);
-  }
+/**
+ * One movie: poster, title, year and a heart button.
+ *
+ * Wrapped in React.memo and given simple props (a boolean and stable
+ * callbacks), so toggling one favorite re-renders ONE card — not the grid.
+ */
+function MovieCard({ movie, isFavorite = false, onToggleFavorite, onRemove }) {
+  const { imdbID, Title, Year, Type, Poster: posterUrl } = movie;
 
   return (
     <article className="movie-card">
-      <Link to={`/movie/${movie.id}`} className="movie-card-link" aria-label={`Open details for ${title}`}>
-        <div className="movie-card-poster">
-          <Poster path={movie.poster_path} title={title} />
-          <span className={`rating-pill ${tone}`}>★ {formatRating(movie.vote_average)}</span>
+      <Link
+        to={`/movie/${imdbID}`}
+        className="movie-card__link"
+        aria-label={`${Title} (${Year}) — view details`}
+      >
+        <div className="movie-card__media">
+          <Poster src={posterUrl} title={Title} />
+          <span className="movie-card__overlay" aria-hidden="true">
+            <span className="movie-card__cta">
+              <Play fill="currentColor" />
+              View details
+            </span>
+          </span>
         </div>
-        <div className="movie-card-meta">
-          <h3>{title}</h3>
-          <p>{yearFromDate(movie.release_date)}</p>
+
+        <div className="movie-card__body">
+          <h3 className="movie-card__title" title={Title}>
+            {Title}
+          </h3>
+          <p className="movie-card__meta">
+            <span>{Year}</span>
+            {Type && <span className="movie-card__type">{Type}</span>}
+          </p>
         </div>
       </Link>
+
       <button
         type="button"
-        className={`heart-btn ${saved ? "is-on" : ""} ${pop ? "is-pop" : ""}`}
-        aria-label={saved ? `Remove ${title} from favorites` : `Save ${title} to favorites`}
-        aria-pressed={saved}
-        onClick={onHeart}
-        onAnimationEnd={() => setPop(false)}
+        className={`favorite-button ${isFavorite ? 'is-active' : ''}`}
+        onClick={() => onToggleFavorite(movie)}
+        aria-pressed={isFavorite}
+        aria-label={isFavorite ? `Remove ${Title} from My Favorites` : `Add ${Title} to My Favorites`}
+        title={isFavorite ? 'Remove from My Favorites' : 'Add to My Favorites'}
       >
-        <IconHeart className="icon" filled={saved || showRemove} />
+        <Heart fill={isFavorite ? 'currentColor' : 'none'} aria-hidden="true" />
       </button>
-      {showRemove ? (
-        <div className="movie-card-meta" style={{ paddingTop: 0 }}>
-          <button type="button" className="remove-link" onClick={() => removeFavorite(movie.id)}>
-            Remove favorite
-          </button>
-        </div>
-      ) : null}
+
+      {onRemove && (
+        <button type="button" className="movie-card__remove" onClick={() => onRemove(imdbID)}>
+          <Trash2 aria-hidden="true" />
+          Remove
+          <span className="sr-only"> {Title} from My Favorites</span>
+        </button>
+      )}
     </article>
   );
 }
